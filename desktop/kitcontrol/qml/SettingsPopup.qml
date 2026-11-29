@@ -67,7 +67,7 @@ Popup {
                 Caption { text: win.t("Bauraum") }
                 Body {
                     Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
-                    text: win.t("Sintratec gibt 110 × 110 mm an. Plattform (120 mm) und Laserfeld (±60 mm laut Kalibriermuster) reichen weiter. Erweitert gilt für Platzieren, Auto-Anordnen und den Job.")
+                    text: win.t("Standard: 110 × 110 mm wie von Sintratec angegeben. Plattform (120 mm) und Laserfeld (±60 mm laut Kalibriermuster) reichen weiter. Erweitert gilt für Platzieren, Auto-Anordnen und den Job.")
                 }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
@@ -75,7 +75,7 @@ Popup {
                         model: [110, 115, 120]
                         KButton {
                             Layout.fillWidth: true; Layout.preferredWidth: 1
-                            text: modelData + " × " + modelData + win.t(" mm") + (modelData === 110 ? win.t(" (Standard)") : "")
+                            text: modelData + " × " + modelData + win.t(" mm")
                             kind: Math.abs((sp.st.build_xy || 110) - modelData) < 0.01 ? "pri" : "normal"
                             onClicked: backend.setSetting("build_xy", modelData)
                         }
