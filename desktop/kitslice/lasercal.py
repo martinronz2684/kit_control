@@ -1,7 +1,7 @@
 """Auswertung eines Scans des Sintratec-Kalibriermusters („Calibration Pattern v2.0“) für die Laserkorrektur.
 
-Das Muster (Maße aus calibrationPatern2.pdf von Central): drei Quadrate mit halber Kantenlänge 40, 26,67 und
-13,33 mm, Achsenkreuz und Diagonalen über ±40 mm, Mitte im Ursprung. Der Kit fährt es aus der Firmware
+Das Muster (nachgemessen am Ausdruck von „calibrationPattern V2“ bei 100 %): drei Quadrate mit 120, 80 und
+40 mm Kantenlänge (Linienabstand 20 mm), Achsenkreuz und Diagonalen über ±60 mm, Mitte im Ursprung. Der Kit fährt es aus der Firmware
 (Testmuster 1), gebrannt z. B. auf Thermopapier in der Arbeitsebene.
 
 Ablauf:
@@ -25,8 +25,9 @@ import math
 
 import numpy as np
 
-H = (40.0, 80.0 / 3.0, 40.0 / 3.0)        # halbe Kantenlängen der drei Quadrate
-EXTENT = 40.0
+H = (60.0, 40.0, 20.0)                    # halbe Kantenlängen der drei Quadrate (120 / 80 / 40 mm)
+EXTENT = 60.0
+MIN_SCAN_MM = 128.0                       # Muster 120 mm + Rand
 GRID_STEP, GRID_HALF = 5.0, 55.0
 
 
@@ -126,15 +127,16 @@ class Poly:
 
 # --------------------------------------------------------------------------------------------- Bild
 def _to_float(img: np.ndarray) -> np.ndarray:
+    """Graustufen; 8-Bit bleibt 8-Bit (ein 2400-dpi-Scan wäre als float mehrere hundert MB groß)."""
     a = np.asarray(img)
     if a.ndim == 3:
         a = a[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
-    return a.astype(np.float32)
+    return a if a.dtype in (np.uint8, np.float32) else a.astype(np.float32)
 
 
 def _block_mean(a: np.ndarray, f: int) -> np.ndarray:
     if f <= 1:
-        return a
+        return a.astype(np.float32)
     h, w = a.shape[0] // f * f, a.shape[1] // f * f
     return a[:h, :w].reshape(h // f, f, w // f, f).mean((1, 3))
 
@@ -162,8 +164,9 @@ def _bilinear(img: np.ndarray, col: np.ndarray, row: np.ndarray) -> np.ndarray:
     r = np.clip(row, 0, h - 1.001)
     c0, r0 = c.astype(np.int64), r.astype(np.int64)
     fc, fr = c - c0, r - r0
-    v = (img[r0, c0] * (1 - fc) * (1 - fr) + img[r0, c0 + 1] * fc * (1 - fr)
-         + img[r0 + 1, c0] * (1 - fc) * fr + img[r0 + 1, c0 + 1] * fc * fr)
+    f = np.float32
+    v = (img[r0, c0].astype(f) * (1 - fc) * (1 - fr) + img[r0, c0 + 1].astype(f) * fc * (1 - fr)
+         + img[r0 + 1, c0].astype(f) * (1 - fc) * fr + img[r0 + 1, c0 + 1].astype(f) * fc * fr)
     out = (col < 0) | (row < 0) | (col > w - 1) | (row > h - 1)
     v[out] = np.nan
     return v
@@ -336,8 +339,9 @@ def analyze(img: np.ndarray, ppm: float, rot90: int = 0, polarity: str = "auto")
     if rot90 % 4:
         g = np.ascontiguousarray(np.rot90(g, k=-(rot90 % 4)))
     hmm, wmm = g.shape[0] / ppm, g.shape[1] / ppm
-    if min(hmm, wmm) < 85:
-        raise CalError(f"Scan zu klein ({wmm:.0f} × {hmm:.0f} mm) – das Muster ist 80 × 80 mm, bitte mit Rand scannen")
+    if min(hmm, wmm) < MIN_SCAN_MM:
+        raise CalError(f"Scan zu klein ({wmm:.0f} × {hmm:.0f} mm) – das Muster ist 120 × 120 mm, bitte mit Rand scannen "
+                       f"(mindestens {MIN_SCAN_MM:.0f} × {MIN_SCAN_MM:.0f} mm)")
     cands = []
     for dark in ((True, False) if polarity == "auto" else ((polarity != "light"),)):
         c = _coarse(g, ppm, dark)
@@ -368,7 +372,8 @@ def analyze(img: np.ndarray, ppm: float, rot90: int = 0, polarity: str = "auto")
         if it >= 3:
             for _ in range(3):                      # robust: Ausreißer (Flecken, Knicke, Papierrand) raus
                 mad = 1.4826 * np.median(np.abs(r - np.median(r)))
-                keep = np.abs(r) <= max(4 * mad, 0.012)
+                # nur echte Ausreißer (Flecken, Knicke, Staub): mind. 30 µm, sonst flögen ganze leicht versetzte Linien raus
+                keep = np.abs(r - np.median(r)) <= max(5 * mad, 0.030)
                 if keep.all():
                     break
                 idx = idx[keep]
@@ -415,6 +420,7 @@ def _result(F: Poly, res, used, widths, cover, dark, theta) -> dict:
         "samples": int(used.sum()),
         "line_width_mm": float(np.nanmedian(widths)) if np.isfinite(widths).any() else 0.0,
         "coverage_min": float(cover.min()),
+        "coverage": [round(float(c), 3) for c in cover],
         "polarity": "dark" if dark else "light",
     }
 
@@ -522,7 +528,7 @@ def deviation_lines(result: dict, step: float = 1.0) -> list[list[list[float]]]:
 
 
 # --------------------------------------------------------------------------------------------- Testbilder
-def synth(ppm: float, forward=None, size_mm: float = 100.0, width_mm: float = 0.28, rot_deg: float = 0.0,
+def synth(ppm: float, forward=None, size_mm: float = 136.0, width_mm: float = 0.28, rot_deg: float = 0.0,
           shift=(0.0, 0.0), dark: bool = True, noise: float = 3.0, seed: int = 0) -> np.ndarray:
     """Künstlicher Scan: Muster durch forward(p) -> p' (mm, Laserfehler) verzerrt, dann Papier gedreht und
     verschoben. Graustufen uint8, Linien dunkel (Thermopapier) oder hell (Cyanotypie)."""

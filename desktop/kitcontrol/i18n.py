@@ -58,7 +58,7 @@ EN: dict[str, str] = {
     "Scan hinzufügen …": "Add scan …",
     "Werte aus …": "Analysing …",
     "Auswerten": "Analyse",
-    "Noch kein Scan geladen. Das Muster muss vollständig mit etwas Rand auf dem Bild sein (mindestens 85 × 85 mm).": "No scan loaded yet. The whole pattern plus some margin must be in the image (at least 85 × 85 mm).",
+    "Noch kein Scan geladen. Das Muster muss vollständig mit etwas Rand auf dem Bild sein (mindestens 128 × 128 mm, das Muster selbst ist 120 × 120 mm).": "No scan loaded yet. The whole pattern plus some margin must be in the image (at least 128 × 128 mm; the pattern itself is 120 × 120 mm).",
     "✓ ": "✓ ",
     " Messstellen · Rest ": " points · residual ",
     "Lage prüfen: Laser-X nach rechts": "Check orientation: laser X to the right",

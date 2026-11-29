@@ -220,7 +220,7 @@ Popup {
                         Body {
                             visible: lp.scans.length === 0
                             color: win.cMut; font.pixelSize: 12
-                            text: win.t("Noch kein Scan geladen. Das Muster muss vollständig mit etwas Rand auf dem Bild sein (mindestens 85 × 85 mm).")
+                            text: win.t("Noch kein Scan geladen. Das Muster muss vollständig mit etwas Rand auf dem Bild sein (mindestens 128 × 128 mm, das Muster selbst ist 120 × 120 mm).")
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -308,14 +308,14 @@ Popup {
                                 onHeightChanged: requestPaint()
                                 onPaint: {
                                     var ctx = getContext("2d"); ctx.reset()
-                                    var S = Math.min(width, height) - 30, ox = (width - S) / 2, oy = (height - S) / 2 + 8, k = S / 92
+                                    var S = Math.min(width, height) - 30, ox = (width - S) / 2, oy = (height - S) / 2 + 8, k = S / 132
                                     function P(x, y) { return [ox + S / 2 + x * k, oy + S / 2 - y * k] }
                                     var L = lines
                                     if (!L.length) {
                                         ctx.strokeStyle = win.light ? "#d3d9e0" : "#262b33"; ctx.lineWidth = 1.2
-                                        var h = [40, 80 / 3, 40 / 3]
+                                        var h = [60, 40, 20]
                                         for (var i = 0; i < 3; i++) { var a = P(-h[i], h[i]); ctx.strokeRect(a[0], a[1], 2 * h[i] * k, 2 * h[i] * k) }
-                                        var e = P(-40, 0), f = P(40, 0), g = P(0, -40), q = P(0, 40), d1 = P(-40, -40), d2 = P(40, 40), d3 = P(-40, 40), d4 = P(40, -40)
+                                        var e = P(-60, 0), f = P(60, 0), g = P(0, -60), q = P(0, 60), d1 = P(-60, -60), d2 = P(60, 60), d3 = P(-60, 60), d4 = P(60, -60)
                                         ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(f[0], f[1]); ctx.moveTo(g[0], g[1]); ctx.lineTo(q[0], q[1])
                                         ctx.moveTo(d1[0], d1[1]); ctx.lineTo(d2[0], d2[1]); ctx.moveTo(d3[0], d3[1]); ctx.lineTo(d4[0], d4[1]); ctx.stroke()
                                         return
