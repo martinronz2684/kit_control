@@ -35,6 +35,68 @@ Item {
     property real dragDz: 0
     signal moved3(int index, real x, real y, real z)
 
+    // ---- Drehringe (frei drehen wie in Central): X rot, Y grün, Z blau, um die Mitte des ausgewählten Teils ----
+    signal rotated(int index, string axis, real deg)
+    readonly property var gp: (sel >= 0 && sel < parts.length) ? parts[sel] : null
+    readonly property bool gizmoOn: editable && gp !== null && !gp.lock_orient && dragIdx < 0
+    readonly property vector3d gc: gp ? Qt.vector3d(gp.x, gp.y, gp.z + gp.size[2] / 2) : Qt.vector3d(0, 0, 0)
+    readonly property real gr: gp ? Math.max(8, 0.5 * Math.sqrt(gp.size[0] * gp.size[0] + gp.size[1] * gp.size[1] + gp.size[2] * gp.size[2]) + 5) : 10
+    property int hoverAxis: -1        // 0 x, 1 y, 2 z
+    property int rotAxis: -1          // Ring, der gerade gezogen wird
+    property real rotDeg: 0           // Drehwinkel während des Ziehens (nur Anzeige, gespeichert beim Loslassen)
+    property int rotIdx: -1
+    readonly property var axisVec: [Qt.vector3d(1, 0, 0), Qt.vector3d(0, 1, 0), Qt.vector3d(0, 0, 1)]
+    readonly property var axisU: [Qt.vector3d(0, 1, 0), Qt.vector3d(0, 0, 1), Qt.vector3d(1, 0, 0)]
+    readonly property var axisV: [Qt.vector3d(0, 0, 1), Qt.vector3d(1, 0, 0), Qt.vector3d(0, 1, 0)]
+    readonly property var axisCol: ["#e5484d", "#46a758", "#3e8ed0"]
+    readonly property var axisName: ["x", "y", "z"]
+    // Drehung um Achse k (Weltachse) als Quaternion
+    function qAxis(k, deg) {
+        var h = deg * Math.PI / 360, a = axisVec[k]
+        return Qt.quaternion(Math.cos(h), a.x * Math.sin(h), a.y * Math.sin(h), a.z * Math.sin(h))
+    }
+    function ringSegs(k, r) {
+        var s = [], n = 96, u = axisU[k], v = axisV[k]
+        for (var j = 0; j < n; j++) {
+            var t0 = 2 * Math.PI * j / n, t1 = 2 * Math.PI * (j + 1) / n
+            s.push(r * (Math.cos(t0) * u.x + Math.sin(t0) * v.x), r * (Math.cos(t0) * u.y + Math.sin(t0) * v.y), r * (Math.cos(t0) * u.z + Math.sin(t0) * v.z),
+                   r * (Math.cos(t1) * u.x + Math.sin(t1) * v.x), r * (Math.cos(t1) * u.y + Math.sin(t1) * v.y), r * (Math.cos(t1) * u.z + Math.sin(t1) * v.z))
+        }
+        return s
+    }
+    // Ring unter der Maus (Abstand in Bildpunkten zur projizierten Kreislinie), sonst -1
+    function ringAt(mx, my) {
+        if (!gizmoOn) return -1
+        var best = 9, bk = -1, n = 72
+        for (var k = 0; k < 3; k++) {
+            var u = axisU[k], v = axisV[k], prev = null
+            for (var j = 0; j <= n; j++) {
+                var t = 2 * Math.PI * j / n
+                var q = screenPoint(gc.x + gr * (Math.cos(t) * u.x + Math.sin(t) * v.x), gc.y + gr * (Math.cos(t) * u.y + Math.sin(t) * v.y),
+                                    gc.z + gr * (Math.cos(t) * u.z + Math.sin(t) * v.z))
+                if (prev) {
+                    var ex = q.x - prev.x, ey = q.y - prev.y, l2 = ex * ex + ey * ey
+                    var f = l2 > 0 ? Math.max(0, Math.min(1, ((mx - prev.x) * ex + (my - prev.y) * ey) / l2)) : 0
+                    var d = Math.hypot(mx - prev.x - f * ex, my - prev.y - f * ey)
+                    if (d < best) { best = d; bk = k }
+                }
+                prev = q
+            }
+        }
+        return bk
+    }
+    // Winkel (Grad) des Mauspunkts in der Ringebene; null, wenn die Ebene fast mit der Blickrichtung zusammenfällt
+    function ringAngle(k, mx, my) {
+        var r = ray(mx, my), a = r[0], d = r[1].minus(r[0]), n = axisVec[k]
+        var dl = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+        var den = d.x * n.x + d.y * n.y + d.z * n.z
+        if (Math.abs(den) / dl < 0.12) return null
+        var t = ((gc.x - a.x) * n.x + (gc.y - a.y) * n.y + (gc.z - a.z) * n.z) / den
+        var w = Qt.vector3d(a.x + d.x * t - gc.x, a.y + d.y * t - gc.y, a.z + d.z * t - gc.z)
+        var u = axisU[k], v = axisV[k]
+        return Math.atan2(w.x * v.x + w.y * v.y + w.z * v.z, w.x * u.x + w.y * u.y + w.z * u.z) * 180 / Math.PI
+    }
+
     function setView(name) {
         if (name === "top") { yaw = 0; elev = 90 }
         else if (name === "front") { yaw = 0; elev = 0 }
@@ -174,10 +236,17 @@ Item {
                     pickable: true
                     geometry: MeshGeometry { key: modelData.gkey }
                     readonly property bool moving: vg.dragIdx >= 0 && (index === vg.dragIdx || (vg.dragGroup && modelData.picked))
-                    position: Qt.vector3d(modelData.pos[0] + (moving ? vg.dragDx : 0),
-                                          modelData.pos[1] + (moving ? vg.dragDy : 0),
-                                          modelData.pos[2] + (moving ? vg.dragDz : 0))
-                    rotation: Qt.quaternion(modelData.quat[0], modelData.quat[1], modelData.quat[2], modelData.quat[3])
+                    readonly property bool turning: vg.rotIdx >= 0 && vg.rotAxis >= 0 && !modelData.lock_orient
+                                                    && (index === vg.rotIdx || (modelData.picked === true && vg.parts[vg.rotIdx].picked === true))
+                    readonly property quaternion q0: Qt.quaternion(modelData.quat[0], modelData.quat[1], modelData.quat[2], modelData.quat[3])
+                    readonly property quaternion qd: turning ? vg.qAxis(vg.rotAxis, vg.rotDeg) : Qt.quaternion(1, 0, 0, 0)
+                    // Drehen um die eigene Mitte: Lage des Netz-Ursprungs mitdrehen
+                    readonly property vector3d c0: Qt.vector3d(modelData.x, modelData.y, modelData.z + modelData.size[2] / 2)
+                    readonly property vector3d p0: Qt.vector3d(modelData.pos[0] + (moving ? vg.dragDx : 0),
+                                                               modelData.pos[1] + (moving ? vg.dragDy : 0),
+                                                               modelData.pos[2] + (moving ? vg.dragDz : 0))
+                    position: turning ? c0.plus(qd.times(p0.minus(c0))) : p0
+                    rotation: turning ? qd.times(q0) : q0
                     scale: Qt.vector3d(modelData.scale3[0], modelData.scale3[1], modelData.scale3[2])
                     materials: CustomMaterial {
                         // Farben mit Bedeutung: rot = überlappt, orange = außerhalb des idealen Bereichs,
@@ -191,6 +260,29 @@ Item {
                         shadingMode: CustomMaterial.Shaded
                         cullMode: Material.NoCulling
                         fragmentShader: "cut.frag"
+                    }
+                }
+            }
+
+            // Drehringe: je Achse mehrere dünne Kreise (wirkt wie ein Band), der berührte heller und breiter
+            Node {
+                visible: vg.gizmoOn
+                position: vg.gc
+                Repeater3D {
+                    model: 3
+                    delegate: Node {
+                        id: ringNode
+                        readonly property int k: index
+                        readonly property bool hot: vg.hoverAxis === k || vg.rotAxis === k
+                        readonly property bool dim: vg.rotAxis >= 0 && vg.rotAxis !== k
+                        Repeater3D {
+                            model: [-0.5, 0, 0.5, -1, 1]
+                            delegate: Model {
+                                visible: !ringNode.dim && (Math.abs(modelData) < 0.9 || ringNode.hot)
+                                geometry: LineGeometry { segments: vg.ringSegs(ringNode.k, vg.gr + modelData * (ringNode.hot ? 0.45 : 0.3)) }
+                                materials: DefaultMaterial { diffuseColor: ringNode.hot ? Qt.lighter(vg.axisCol[ringNode.k], 1.25) : vg.axisCol[ringNode.k]; lighting: DefaultMaterial.NoLighting }
+                            }
+                        }
                     }
                 }
             }
@@ -208,9 +300,29 @@ Item {
         color: win.cMut2; font.pixelSize: 11
     }
 
+    // Vorschau der Drehung zurücknehmen, sobald die neue Lage da ist (sonst spränge das Teil kurz zurück)
+    Timer { id: rotReset; interval: 600; onTriggered: { vg.rotAxis = -1; vg.rotIdx = -1; vg.rotDeg = 0 } }
+    onPartsChanged: if (rotReset.running) { rotReset.stop(); rotAxis = -1; rotIdx = -1; rotDeg = 0 }
+
     function centerOf(i) {
         var p = parts[i]
         return screenPoint(p.x, p.y, p.z + p.size[2] / 2)
+    }
+
+    // Winkel beim Drehen
+    Rectangle {
+        id: angTip
+        visible: vg.rotAxis >= 0
+        property real mx: 0
+        property real my: 0
+        x: Math.min(vg.width - width - 6, mx + 18); y: Math.max(6, my - 34)
+        width: angTxt.implicitWidth + 18; height: 26; radius: 13
+        color: win.cField; border.color: vg.rotAxis >= 0 ? vg.axisCol[vg.rotAxis] : "transparent"
+        Text {
+            id: angTxt; anchors.centerIn: parent
+            text: vg.rotAxis >= 0 ? vg.axisName[vg.rotAxis].toUpperCase() + "  " + (vg.rotDeg > 0 ? "+" : vg.rotDeg < 0 ? "−" : "±") + win.fnum(Math.abs(vg.rotDeg), 1) + "°" : ""
+            color: win.cInk; font.pixelSize: 12; font.weight: Font.DemiBold
+        }
     }
 
     // Auswahlrahmen
@@ -233,10 +345,26 @@ Item {
         property var wn: null
         property bool first: true
         property bool addMode: false
-        cursorShape: mode === 1 ? Qt.ClosedHandCursor : (mode === 2 ? Qt.SizeAllCursor : Qt.ArrowCursor)
+        property real alast: 0
+        property real acc: 0          // aufsummierter Winkel (über ±180° hinweg)
+        hoverEnabled: true
+        cursorShape: mode === 1 ? Qt.ClosedHandCursor : (mode === 2 ? Qt.SizeAllCursor
+                     : (mode === 5 || (mode === 0 && vg.hoverAxis >= 0)) ? Qt.PointingHandCursor : Qt.ArrowCursor)
+        onExited: if (mode === 0) vg.hoverAxis = -1
         onPressed: (m) => {
             lx = m.x; ly = m.y; sx = m.x; sy = m.y
             vg.forceActiveFocus()
+            if (m.button === Qt.LeftButton && !(m.modifiers & Qt.ControlModifier)) {
+                var k = vg.ringAt(m.x, m.y)
+                if (k >= 0) {                                   // Ring gegriffen: drehen
+                    mode = 5
+                    vg.rotAxis = k; vg.rotIdx = vg.sel; vg.rotDeg = 0
+                    var ang = vg.ringAngle(k, m.x, m.y)
+                    alast = ang === null ? 0 : ang; acc = 0
+                    angTip.mx = m.x; angTip.my = m.y
+                    return
+                }
+            }
             if (m.button === Qt.LeftButton) {
                 idx = vg.pickAt(m.x, m.y)
                 if (m.modifiers & Qt.ControlModifier) {          // Strg: zur Auswahl hinzufügen / entfernen
@@ -274,6 +402,29 @@ Item {
             }
         }
         onPositionChanged: (m) => {
+            if (mode === 0) {                                     // nur Maus darüber: Ring hervorheben
+                if (!(m.buttons)) vg.hoverAxis = vg.ringAt(m.x, m.y)
+                return
+            }
+            if (mode === 5) {
+                var ang = vg.ringAngle(vg.rotAxis, m.x, m.y)
+                if (ang === null) {
+                    // Ring fast von der Kante gesehen: Mausweg quer zur Richtung von der Teilmitte im Bild
+                    var cs = vg.screenPoint(vg.gc.x, vg.gc.y, vg.gc.z)
+                    var rx = lx - cs.x, ry = ly - cs.y, rl = Math.max(20, Math.hypot(rx, ry))
+                    acc -= ((m.x - lx) * -ry + (m.y - ly) * rx) / (rl * rl) * 180 / Math.PI
+                } else {
+                    var dA = ang - alast
+                    if (dA > 180) dA -= 360
+                    if (dA < -180) dA += 360
+                    acc += dA; alast = ang
+                }
+                var step = (m.modifiers & Qt.ShiftModifier) ? 15 : 0.5   // Umschalt: in 15°-Schritten
+                vg.rotDeg = Math.round(acc / step) * step
+                angTip.mx = m.x; angTip.my = m.y
+                lx = m.x; ly = m.y
+                return
+            }
             if (mode === 1) {
                 var g = upright ? vg.wall(m.x, m.y, Qt.vector3d(px, py, pz), wn) : vg.ground(m.x, m.y, pz)
                 if (!g) return
@@ -293,6 +444,15 @@ Item {
             lx = m.x; ly = m.y
         }
         onReleased: (m) => {
+            if (mode === 5) {
+                var k = vg.rotAxis, i = vg.rotIdx, d = vg.rotDeg
+                mode = 0
+                if (Math.abs(d) >= 0.5) {
+                    vg.rotated(i, vg.axisName[k], d)      // neue Lage kommt mit den Teilen zurück; dann Vorschau aus
+                    rotReset.restart()
+                } else { vg.rotAxis = -1; vg.rotIdx = -1; vg.rotDeg = 0 }
+                return
+            }
             if (mode === 1 && vg.dragIdx >= 0) {
                 var i = vg.dragIdx
                 var dx = Math.round(vg.dragDx * 10) / 10, dy = Math.round(vg.dragDy * 10) / 10, dz = Math.round(vg.dragDz * 10) / 10
@@ -316,7 +476,7 @@ Item {
             }
             mode = 0; idx = -1; vg.dragGroup = false
         }
-        onDoubleClicked: (m) => { if (vg.pickAt(m.x, m.y) < 0) vg.setView("iso") }
+        onDoubleClicked: (m) => { if (vg.ringAt(m.x, m.y) < 0 && vg.pickAt(m.x, m.y) < 0) vg.setView("iso") }
         onWheel: (w) => { vg.dist = Math.max(60, Math.min(1500, vg.dist * (w.angleDelta.y > 0 ? 1 / 1.12 : 1.12))) }
     }
 }

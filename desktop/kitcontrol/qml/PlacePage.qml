@@ -97,6 +97,7 @@ Item {
                 }
                 function onMoved(i, x, y, first) { backend.movePart(i, x, y, first) }
                 function onMoved3(i, x, y, z) { backend.movePart3(i, x, y, z) }
+                function onRotated(i, axis, deg) { backend.rotateAxis(i, axis, deg) }
             }
 
             // Ansichten
@@ -111,7 +112,7 @@ Item {
             Text {
                 anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.margins: 14
                 width: parent.width - 28; wrapMode: Text.WordWrap; maximumLineCount: 2
-                text: win.t("Bauteil ziehen: verschieben (von oben auf der Platte, von vorne/seitlich auch in der Höhe) · daneben ziehen: drehen · rechte Maustaste: schieben · Mausrad: zoomen")
+                text: win.t("Bauteil ziehen: verschieben · Ringe ziehen: frei drehen (Umschalt: 15°-Schritte) · daneben ziehen: Ansicht drehen · rechte Maustaste: schieben · Mausrad: zoomen")
                 color: win.cDim; font.pixelSize: 11
             }
 

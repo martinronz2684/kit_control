@@ -315,6 +315,14 @@ class Backend(QObject):
         self.core.rotate_sel(90.0)
         self._parts_changed()
 
+    @Slot(int, str, float)
+    def rotateAxis(self, i, axis, deg):
+        """Ringe in der 3D-Ansicht: Teil(e) um eine Weltachse drehen."""
+        if i >= 0 and i not in self.core.targets():
+            self.core.select(i)
+        self.core.rotate_axis_sel(axis, deg)
+        self._parts_changed()
+
     @Slot()
     def layFlatSelected(self):
         self.core.lay_flat_sel()

@@ -380,5 +380,34 @@ class CalibrationPartTest(unittest.TestCase):
         self.assertEqual(len(s[0]), 2)                              # außen + innen schon in der ersten Schicht
 
 
+
+class FreeRotateTest(unittest.TestCase):
+    """Drehringe in der 3D-Ansicht: Drehung um eine Weltachse wird zu Gieren/Nicken/Rollen."""
+
+    def test_rotate_about_world_axes(self):
+        import random
+        from kitcontrol.core import AppCore, euler_zyx
+        from kitslice.scene import Part, _rotation
+        core = AppCore.__new__(AppCore)
+        core.scene, core.undo_stack, core.redo_stack, core.selected, core.multi, core.job = Scene(), [], [], 0, [], None
+        core._push = lambda: None
+        p = Part("Würfel", box(10, 20, 30))
+        core.scene.add(p)
+        random.seed(3)
+        R = _rotation(0, 0, 0)
+        for _ in range(25):
+            axis, deg = random.choice("xyz"), random.uniform(-180, 180)
+            core.rotate_axis_sel(axis, deg)
+            a = math.radians(deg)
+            c, s = math.cos(a), math.sin(a)
+            A = {"x": [[1, 0, 0], [0, c, -s], [0, s, c]], "y": [[c, 0, s], [0, 1, 0], [-s, 0, c]], "z": [[c, -s, 0], [s, c, 0], [0, 0, 1]]}[axis]
+            R = np.array(A) @ R
+            self.assertLess(np.abs(_rotation(p.rot_x, p.rot_y, p.rot_z) - R).max(), 1e-3)
+        p.lock_orient = True
+        before = (p.rot_x, p.rot_y, p.rot_z)
+        core.rotate_axis_sel("x", 30)
+        self.assertEqual((p.rot_x, p.rot_y, p.rot_z), before)          # Lage gesperrt
+        self.assertEqual(euler_zyx(_rotation(10, 90, 20))[1], 90.0)     # senkrecht gekippt
+
 if __name__ == "__main__":
     unittest.main()

@@ -86,6 +86,21 @@ def decimate(tris: np.ndarray, max_tris: int) -> list:
     return np.round(t.astype(np.float64), 3).ravel().tolist()
 
 
+def euler_zyx(R: np.ndarray) -> tuple[float, float, float]:
+    """Rotationsmatrix R = Rz·Ry·Rx -> (rot_x, rot_y, rot_z) in Grad, je 0…360 (wie kitslice.scene._rotation)."""
+    import math
+    sy = -float(R[2, 0])
+    sy = max(-1.0, min(1.0, sy))
+    ry = math.asin(sy)
+    if abs(sy) < 1 - 1e-12:
+        rx = math.atan2(R[2, 1], R[2, 2])
+        rz = math.atan2(R[1, 0], R[0, 0])
+    else:                                    # senkrecht gekippt: Rollen und Gieren fallen zusammen
+        rx = 0.0
+        rz = math.atan2(-R[0, 1], R[1, 1])
+    return tuple(round(math.degrees(v) % 360.0, 3) % 360.0 for v in (rx, ry, rz))
+
+
 def quat(R: np.ndarray) -> list:
     """Rotationsmatrix -> Quaternion [w, x, y, z]."""
     t = np.trace(R)
@@ -295,6 +310,29 @@ class AppCore:
             if not p.lock_orient:
                 p.rot_z = (p.rot_z + deg) % 360
                 p._cache = None
+
+    def rotate_axis_sel(self, axis: str, deg: float) -> None:
+        """Freies Drehen mit den Ringen in der 3D-Ansicht: um die Weltachse X, Y oder Z durch die Teilmitte.
+        Die Lage bleibt als Gieren/Nicken/Rollen gespeichert (R = Rz·Ry·Rx), Mitte und Auflage bleiben."""
+        import math
+        from kitslice.scene import _rotation
+        t = self.targets()
+        if not t or axis not in ("x", "y", "z") or abs(deg) < 1e-6:
+            return
+        a = math.radians(deg)
+        c, s = math.cos(a), math.sin(a)
+        A = {"x": np.array([[1, 0, 0], [0, c, -s], [0, s, c]]),
+             "y": np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]),
+             "z": np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])}[axis]
+        self._push()
+        for i in t:
+            p = self.scene.parts[i]
+            if p.lock_orient:
+                continue
+            R = A @ _rotation(p.rot_x, p.rot_y, p.rot_z)
+            p.rot_x, p.rot_y, p.rot_z = euler_zyx(R)
+            p._cache = None
+        self.job = None
 
     def lay_flat_sel(self) -> None:
         t = self.targets()

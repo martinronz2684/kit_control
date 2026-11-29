@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 EN: dict[str, str] = {
+    "Bauteil ziehen: verschieben · Ringe ziehen: frei drehen (Umschalt: 15°-Schritte) · daneben ziehen: Ansicht drehen · rechte Maustaste: schieben · Mausrad: zoomen": "Drag part: move · drag rings: rotate freely (Shift: 15° steps) · drag beside: rotate view · right mouse button: pan · wheel: zoom",
     # Kopplung, Laserkorrektur
     "Mit dem Kit koppeln": "Pair with the Kit",
     "Kit: ": "Kit: ",
