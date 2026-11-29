@@ -300,6 +300,22 @@ class CentralRulesTest(unittest.TestCase):
         self.assertAlmostEqual(self.area(self.sec(over)[19]), 300.0, places=2)
         self.assertAlmostEqual(self.area(self.sec(over)[20]), 900.0, places=2)
 
+    def test_wrong_layer_at_vertex_plane_is_repaired(self):
+        # Fingerhut-Fehler: An Ebenen mit Eckpunkten erzeugt Centrals Verfahren je nach Drehung falsche Umrisse
+        # (offene Wand geschlossen, Schicht fehlt). Solche Schichten werden gegen einen robusten Schnitt geprüft.
+        from kitslice import central as C
+        t = obox(20, 10, 3)
+        tris = np.asarray(t, np.float64).reshape(-1, 3, 3)
+        m = C._Mesh(tris)
+        good = C.part_sections(tris, 0.1)
+        res = {k: list(v) for k, v in good.items()}
+        res[29] = [np.array([[0, 0], [3, 0], [3, 3.0]])]          # kaputt: falscher Umriss
+        res.pop(15, None)                                         # Schicht fehlt (keine Eckpunkte -> bleibt weg)
+        C._repair_on_plane(tris, m, np.float32(0.1), res)
+        self.assertAlmostEqual(self.area(res[29]), 200.0, places=1)   # Oberkante: Eckpunkte bei z = 3,0
+        self.assertNotIn(15, res)
+        self.assertAlmostEqual(self.area(res[0]), self.area(good[0]), places=6)   # flacher Boden unverändert
+
     def test_slanted_cut_at_boundary(self):
         a = np.array([[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0]], float)
         t = np.array([10, 10, 5.0])

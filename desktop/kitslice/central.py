@@ -556,4 +556,58 @@ def part_sections(tris: np.ndarray, layer_mm: float, min_vector_mm: float = 0.02
         top = max(res)
         if float(F(top) * c) >= float(F(max_z)) - float(EPS):
             res.pop(top)
+    _repair_on_plane(t, m, c, res)
     return res
+
+
+def _area(loop: np.ndarray) -> float:
+    x, y = loop[:, 0], loop[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+
+def _repair_on_plane(t: np.ndarray, m: _Mesh, c, res: dict) -> None:
+    """Schichten, auf deren Ebene genau Eckpunkte des Netzes liegen, sind Centrals Schwachstelle: Je nach Lage
+    des Teils (Drehung) entstehen dort falsche Umrisse – eine Wand wird geschlossen, die offen ist, oder die
+    Schicht fehlt ganz. Für genau diese Schichten wird zusätzlich knapp über der Ebene geschnitten (robust,
+    Kanten zu Ringen); weicht Centrals Ergebnis in Zahl oder Fläche der Umrisse davon ab, gilt der robuste
+    Schnitt. Alle anderen Schichten bleiben exakt wie Central."""
+    vz = m.v[:, 2].astype(np.float64)
+    if not len(vz):
+        return
+    cf = float(c)
+    top = max(res) if res else -1
+    # Kandidaten: Ebenen mit Eckpunkten bis 1 µm daneben, dazu die Nachbarschichten (Centrals float32-Regel
+    # ordnet solche Punkte mal der einen, mal der anderen Schicht zu)
+    kr = np.round(vz / cf).astype(np.int64)
+    near = np.abs(vz - kr * cf) <= 1e-3
+    base = np.unique(kr[near])
+    ks = np.unique(np.concatenate([base - 1, base, base + 1])) if len(base) else base
+    ks = [int(k) for k in ks if 0 <= k <= max(top, 0)]
+    if not ks:
+        return
+    from kitslice.slicer import _section
+    from kitslice.stl import index as index_mesh
+    verts, faces = index_mesh(t)
+    fz = verts[faces, 2]
+    fmin, fmax = fz.min(1), fz.max(1)
+    for k in ks:
+        z0 = k * cf
+        sides = []
+        for z in (z0 + 2e-4, z0 - 2e-4):
+            act = np.flatnonzero((fmin <= z) & (fmax > z))
+            sec = _section(verts, faces[act], z) if len(act) else []
+            sides.append([lp for lp in sec if len(lp) >= 3 and abs(_area(lp)) > 1e-4])
+        up, down = sides
+        # Liegt eine flache Fläche genau auf der Ebene, unterscheiden sich beide Seiten – dort zeichnet Central
+        # absichtlich die Fläche mit (siehe CentralRulesTest); nur reparieren, wenn beide Seiten übereinstimmen
+        if not up or len(up) != len(down):
+            continue
+        a_up, a_dn = sum(abs(_area(lp)) for lp in up), sum(abs(_area(lp)) for lp in down)
+        if abs(a_up - a_dn) > 0.01 * a_up + 0.02:
+            continue
+        robust = up
+        cur = res.get(k, [])
+        a_r = sum(abs(_area(lp)) for lp in robust)
+        a_c = sum(abs(_area(lp)) for lp in cur)
+        if len(cur) != len(robust) or abs(a_c - a_r) > 0.02 * a_r + 0.05:
+            res[k] = [np.asarray(lp, dtype=np.float64) for lp in robust]
