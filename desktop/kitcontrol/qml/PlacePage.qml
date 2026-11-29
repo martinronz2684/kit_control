@@ -77,7 +77,7 @@ Item {
                 onLoaded: {
                     item.parts = Qt.binding(function() { return pg.parts })
                     item.sel = Qt.binding(function() { return pg.sel })
-                    item.plate = backend.plateMm
+                    item.plate = Qt.binding(function () { return backend.plateMm })
                     item.idealXY = Qt.binding(function () { return backend.ideal.xy })
                     item.idealZ = Qt.binding(function () { return backend.ideal.z })
                 }

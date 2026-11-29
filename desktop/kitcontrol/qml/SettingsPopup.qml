@@ -61,13 +61,47 @@ Popup {
                 }
             }
 
+            // Nutzbarer Bauraum (X/Y): 110 mm wie Sintratec, erweitert bis 120 mm
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 6
+                Caption { text: win.t("Bauraum") }
+                Body {
+                    Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
+                    text: win.t("Sintratec gibt 110 × 110 mm an. Plattform (120 mm) und Laserfeld (±60 mm laut Kalibriermuster) reichen weiter. Erweitert gilt für Platzieren, Auto-Anordnen und den Job.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 8
+                    Repeater {
+                        model: [110, 115, 120]
+                        KButton {
+                            Layout.fillWidth: true; Layout.preferredWidth: 1
+                            text: modelData + " × " + modelData + win.t(" mm") + (modelData === 110 ? win.t(" (Standard)") : "")
+                            kind: Math.abs((sp.st.build_xy || 110) - modelData) < 0.01 ? "pri" : "normal"
+                            onClicked: backend.setSetting("build_xy", modelData)
+                        }
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: (sp.st.build_xy || 110) > 110.01
+                    Layout.preferredHeight: warnTxt.implicitHeight + 18
+                    radius: 10; color: win.cWarnBg; border.color: win.cWarnLine
+                    Text {
+                        id: warnTxt
+                        anchors.fill: parent; anchors.margins: 9
+                        wrapMode: Text.WordWrap; font.pixelSize: 12; color: win.cWarnInk
+                        text: win.t("Erweitert, noch nicht erprobt: Am Rand ist das Pulver kälter, Teile können sich verziehen oder aufrollen, und ob der Kit über ±55 mm hinaus brennt, zeigt erst ein Test. Laserkorrektur dafür vorher messen – sie ist bis ±60 mm gültig.")
+                    }
+                }
+            }
+
             // Idealer Baubereich
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 6
                 Caption { text: win.t("Idealer Druckbereich") }
                 Body {
                     Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
-                    text: win.t("Bereich mit der gleichmäßigsten Temperatur. Auto-Anordnen packt hier hinein, Teile außerhalb werden markiert. Bauraum: 110 × 110 mm, bis 130 mm hoch.")
+                    text: win.t("Bereich mit der gleichmäßigsten Temperatur. Auto-Anordnen packt hier hinein, Teile außerhalb werden markiert. Höchstens so groß wie der Bauraum, bis 130 mm hoch.")
                 }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 12

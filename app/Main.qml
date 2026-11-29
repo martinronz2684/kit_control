@@ -1392,18 +1392,18 @@ Window {
                     x: lvals.width + 8; width: 304; spacing: 8
                     Panel {
                         width: parent.width; height: parent.parent.height - 8 - 44 - 8 - 44 - 8 - 16
-                        // Feld 110 × 110 mm: Soll-Raster grau, so brennt der Kit ohne Korrektur (übertrieben) in Blau
+                        // Feld 120 × 120 mm (Laserfeld ±60): Soll-Raster grau, so brennt der Kit ohne Korrektur (übertrieben) in Blau
                         Canvas {
                             id: dist
                             anchors.fill: parent; anchors.margins: 12
                             property real gain: 1
                             onPaint: {
                                 var ctx = getContext("2d"); ctx.reset()
-                                var c = laserPage.c, S = Math.min(width, height - 18), ox = (width - S) / 2, oy = 18, k = S / 116
+                                var c = laserPage.c, S = Math.min(width, height - 18), ox = (width - S) / 2, oy = 18, k = S / 126
                                 function P(x, y) { return [ox + S / 2 + x * k, oy + S / 2 - y * k] }
                                 var lines = [], v
-                                for (v = -55; v <= 55.01; v += 11) { var a = [], b = []
-                                    for (var t = -55; t <= 55.01; t += 5.5) { a.push([t, v]); b.push([v, t]) }
+                                for (v = -60; v <= 60.01; v += 12) { var a = [], b = []
+                                    for (var t = -60; t <= 60.01; t += 6) { a.push([t, v]); b.push([v, t]) }
                                     lines.push(a); lines.push(b) }
                                 // Abweichung (ohne Korrektur) ≈ Sollpunkt − Korrekturpunkt; Verstärkung: größte Abweichung ≈ 9 px
                                 var mx = 0, dev = lines.map(function (L) { return L.map(function (p) {

@@ -14,12 +14,24 @@ PREFERRED_MM = 110.0
 MAX_MM = 130.0
 IDEAL_XY = 90.0
 IDEAL_Z = 110.0
+# Nutzbarer Bauraum in X/Y (Einstellung): Standard 110 mm wie Sintratec; erweiterbar bis 120 mm (Plattform 120 mm,
+# Pulverbett 130 mm, Laserfeld laut Kalibriermuster ±60 mm). Am Rand ist das Pulver kälter – Teile verziehen eher.
+BUILD_MM = PREFERRED_MM
+BUILD_MAX_MM = 120.0
+
+
+def set_build(mm: float) -> float:
+    """Nutzbaren Bauraum (X/Y) setzen, 110 … 120 mm. Der ideale Bereich passt sich an, falls er größer wäre."""
+    global BUILD_MM, IDEAL_XY
+    BUILD_MM = float(min(max(mm, PREFERRED_MM), BUILD_MAX_MM))
+    IDEAL_XY = min(IDEAL_XY, BUILD_MM)
+    return BUILD_MM
 
 
 def set_ideal(xy: float, z: float) -> None:
     """Idealen Druckbereich ändern (Einstellungen). Wirkt auf Hinweise, Anordnen und Anzeige."""
     global IDEAL_XY, IDEAL_Z
-    IDEAL_XY = float(min(max(xy, 20.0), PREFERRED_MM))
+    IDEAL_XY = float(min(max(xy, 20.0), BUILD_MM))
     IDEAL_Z = float(min(max(z, 10.0), MAX_MM))
 GRID = 1.0           # Raster für Nesting und Kollisionsprüfung (mm)
 
@@ -228,7 +240,7 @@ def _rotation(rx: float, ry: float, rz: float) -> np.ndarray:
 @dataclass
 class Scene:
     parts: list = field(default_factory=list)
-    size_mm: float = PREFERRED_MM
+    size_mm: float = field(default_factory=lambda: BUILD_MM)
 
     def add(self, part: Part) -> Part:
         self.parts.append(part)
@@ -258,7 +270,7 @@ class Scene:
         return np.concatenate([p.placed() for p in self.parts])
 
     def problems(self) -> list[str]:
-        """Harte Fehler: außerhalb des Bauraums (110 mm) oder Bauteile durchdringen sich."""
+        """Harte Fehler: außerhalb des Bauraums (110 mm, erweitert bis 120 mm) oder Bauteile durchdringen sich."""
         msgs = []
         h = self.size_mm / 2
         for p in self.parts:

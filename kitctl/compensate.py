@@ -29,7 +29,7 @@ from kitctl import pjob
 TOL_MM = 0.005             # erlaubte Abweichung einer zerlegten Linie vom korrigierten Bogen
 MIN_PIECE_MM = 0.5
 MAX_DEPTH = 8
-LIMIT_UM = 55000            # Central clippt auf ±55 mm
+LIMIT_UM = 60000            # Laserfeld laut Kalibriermuster ±60 mm (Central selbst clippt auf ±55 mm)
 ZERO = {"enabled": True, "scale_x_pct": 0.0, "scale_y_pct": 0.0, "skew_deg": 0.0,
         "lean_x_mm_per_100": 0.0, "lean_y_mm_per_100": 0.0, "grid": None}
 LIMITS = {"scale_x_pct": 5.0, "scale_y_pct": 5.0, "skew_deg": 3.0,

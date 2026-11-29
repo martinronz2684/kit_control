@@ -118,7 +118,7 @@ class CompensateTest(unittest.TestCase):
                 C.validate(bad)
 
     def test_clamped_to_build_area(self):
-        job = pjob.build([[("contour", [(-55, -55), (55, 55)])]], 0.1)
+        job = pjob.build([[("contour", [(-59.5, -59.5), (59.5, 59.5)])]], 0.1)
         out, _ = C.apply(job, C.validate({"scale_x_pct": -2.0, "scale_y_pct": -2.0}))
         for _, x, y, _ in _vectors(out):
             self.assertLessEqual(abs(x), C.LIMIT_UM)

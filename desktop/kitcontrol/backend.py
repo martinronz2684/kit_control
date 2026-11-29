@@ -102,7 +102,7 @@ class Backend(QObject):
     # -- Einstellungen (Zahnrad unten links) --------------------------------------
     DEFAULTS = {"lang": "de", "ideal_xy": 90.0, "ideal_z": 110.0, "pack_gap": 3.0, "pack_wall": 2.0,
                 "check_updates": True, "auto_connect": True, "kit_laser_speed": 200.0, "notify": True,
-                "theme": "dark", "est_recoat_s": 20.0}
+                "theme": "dark", "est_recoat_s": 20.0, "build_xy": 110.0}
 
     @Property("QVariant", notify=settingsChanged)
     def settings(self):
@@ -122,7 +122,17 @@ class Backend(QObject):
             value = type(d)(value) if not isinstance(d, bool) else bool(value)
         except (TypeError, ValueError):
             return
+        if key == "build_xy":
+            from kitslice.scene import BUILD_MAX_MM, PREFERRED_MM
+            value = float(min(max(value, PREFERRED_MM), BUILD_MAX_MM))
         self.core.save_settings(**{key: value})
+        if key == "build_xy":
+            from kitslice.scene import set_build, set_ideal
+            self.core.scene.size_mm = set_build(value)
+            set_ideal(float(self.core.settings.get("ideal_xy", 90.0)), float(self.core.settings.get("ideal_z", 110.0)))
+            self.core.job = None
+            self.partsChanged.emit()
+            self.sliceChanged.emit()
         if key in ("ideal_xy", "ideal_z"):
             from kitslice.scene import set_ideal
             set_ideal(float(self.core.settings.get("ideal_xy", 90.0)), float(self.core.settings.get("ideal_z", 110.0)))
@@ -349,10 +359,11 @@ class Backend(QObject):
         except Exception:
             return False
 
-    @Property(float, constant=True)
+    @Property(float, notify=settingsChanged)
     def plateMm(self):
-        from kitslice.scene import PREFERRED_MM
-        return PREFERRED_MM
+        """Nutzbarer Bauraum X/Y (Einstellung „Bauraum“, 110 … 120 mm)."""
+        from kitslice import scene
+        return scene.BUILD_MM
 
     @Slot("QVariant")
     def addUrls(self, urls):

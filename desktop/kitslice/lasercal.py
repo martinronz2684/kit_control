@@ -28,7 +28,7 @@ import numpy as np
 H = (60.0, 40.0, 20.0)                    # halbe Kantenlängen der drei Quadrate (120 / 80 / 40 mm)
 EXTENT = 60.0
 MIN_SCAN_MM = 128.0                       # Muster 120 mm + Rand
-GRID_STEP, GRID_HALF = 5.0, 55.0
+GRID_STEP, GRID_HALF = 5.0, 60.0        # Korrekturtabelle über das ganze gemessene Feld (Muster ±60 mm)
 
 
 class CalError(ValueError):

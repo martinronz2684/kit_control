@@ -9,6 +9,11 @@ from __future__ import annotations
 import re
 
 EN: dict[str, str] = {
+    "Bauraum": "Build area",
+    "Sintratec gibt 110 × 110 mm an. Plattform (120 mm) und Laserfeld (±60 mm laut Kalibriermuster) reichen weiter. Erweitert gilt für Platzieren, Auto-Anordnen und den Job.": "Sintratec specifies 110 × 110 mm. Platform (120 mm) and laser field (±60 mm per calibration pattern) reach further. Extended applies to placing, auto-arrange and the job.",
+    " (Standard)": " (default)",
+    "Erweitert, noch nicht erprobt: Am Rand ist das Pulver kälter, Teile können sich verziehen oder aufrollen, und ob der Kit über ±55 mm hinaus brennt, zeigt erst ein Test. Laserkorrektur dafür vorher messen – sie ist bis ±60 mm gültig.": "Extended, not yet proven: the powder is colder at the edge, parts may warp or curl, and only a test shows whether the Kit burns beyond ±55 mm. Measure the laser correction first – it is valid up to ±60 mm.",
+    "Bereich mit der gleichmäßigsten Temperatur. Auto-Anordnen packt hier hinein, Teile außerhalb werden markiert. Höchstens so groß wie der Bauraum, bis 130 mm hoch.": "Area with the most even temperature. Auto-arrange packs into it, parts outside are marked. At most as large as the build area, up to 130 mm high.",
     "Bauteil ziehen: verschieben · Ringe ziehen: frei drehen (Umschalt: 15°-Schritte) · daneben ziehen: Ansicht drehen · rechte Maustaste: schieben · Mausrad: zoomen": "Drag part: move · drag rings: rotate freely (Shift: 15° steps) · drag beside: rotate view · right mouse button: pan · wheel: zoom",
     # Kopplung, Laserkorrektur
     "Mit dem Kit koppeln": "Pair with the Kit",

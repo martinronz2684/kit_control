@@ -409,5 +409,32 @@ class FreeRotateTest(unittest.TestCase):
         self.assertEqual((p.rot_x, p.rot_y, p.rot_z), before)          # Lage gesperrt
         self.assertEqual(euler_zyx(_rotation(10, 90, 20))[1], 90.0)     # senkrecht gekippt
 
+
+class BuildAreaTest(unittest.TestCase):
+    """Einstellung „Bauraum“: 110 mm Standard, erweitert bis 120 mm."""
+
+    def tearDown(self):
+        from kitslice import scene as SC
+        SC.set_build(110)
+        SC.set_ideal(90, 110)
+
+    def test_extended_area(self):
+        from kitslice import scene as SC
+        self.assertEqual(SC.set_build(150), 120.0)
+        self.assertEqual(SC.set_build(100), 110.0)
+        SC.set_build(120)
+        sc = Scene()
+        self.assertEqual(sc.size_mm, 120.0)
+        p = Part("Platte", box(116, 20, 3))
+        sc.add(p)
+        self.assertEqual(sc.problems(), [])                         # passt in 120 mm
+        sc.size_mm = SC.set_build(110)
+        self.assertTrue(any("außerhalb des Bauraums" in m for m in sc.problems()))
+        SC.set_build(120)
+        SC.set_ideal(118, 110)
+        self.assertEqual(SC.IDEAL_XY, 118.0)
+        SC.set_build(110)                                           # idealer Bereich schrumpft mit
+        self.assertEqual(SC.IDEAL_XY, 110.0)
+
 if __name__ == "__main__":
     unittest.main()

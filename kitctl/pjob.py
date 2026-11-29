@@ -11,7 +11,8 @@ Aufbau:
 Leere Schichten (PrintJobKit.writeOut): bis zu getMaxNumEmptyLayers() (20) leere Schichten am Stück
 schreibt Central als MakeLayer ohne Vektoren; längere Lücken werden übersprungen. Z ist immer
 (Nummer der geschriebenen Schicht + 1) * Schichtdicke, die Schichtnummer zählt ab 0.
-Koordinaten: mm * 1000, Bauraum um den Ursprung zentriert (Central clippt auf ±55 mm).
+Koordinaten: mm * 1000, Bauraum um den Ursprung zentriert (Central clippt auf ±55 mm; Kit Control erlaubt
+erweitert bis ±60 mm, Einstellung „Bauraum“).
 """
 from __future__ import annotations
 

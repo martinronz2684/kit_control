@@ -160,7 +160,8 @@ class AppCore:
         self.multi: list[int] = []          # Mehrfachauswahl (Strg+Klick, Rahmen); leer = nur self.selected
         self.settings = self._load_settings()
         self.profile_id = self.settings.get("profile", "pa12")
-        from kitslice.scene import set_ideal
+        from kitslice.scene import set_build, set_ideal
+        self.scene.size_mm = set_build(float(self.settings.get("build_xy", 110.0)))
         set_ideal(float(self.settings.get("ideal_xy", 90.0)), float(self.settings.get("ideal_z", 110.0)))
         try:
             PR.get(self.profile_id)
