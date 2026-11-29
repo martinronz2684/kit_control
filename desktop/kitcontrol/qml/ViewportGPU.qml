@@ -39,8 +39,8 @@ Item {
     signal rotated(int index, string axis, real deg)
     readonly property var gp: (sel >= 0 && sel < parts.length) ? parts[sel] : null
     readonly property bool gizmoOn: editable && gp !== null && !gp.lock_orient && dragIdx < 0
-    readonly property vector3d gc: gp ? Qt.vector3d(gp.x, gp.y, gp.z + gp.size[2] / 2) : Qt.vector3d(0, 0, 0)
-    readonly property real gr: gp ? Math.max(8, 0.5 * Math.sqrt(gp.size[0] * gp.size[0] + gp.size[1] * gp.size[1] + gp.size[2] * gp.size[2]) + 5) : 10
+    readonly property vector3d ringC: gp ? Qt.vector3d(gp.x, gp.y, gp.z + gp.size[2] / 2) : Qt.vector3d(0, 0, 0)
+    readonly property real ringR: gp ? Math.max(8, 0.5 * Math.sqrt(gp.size[0] * gp.size[0] + gp.size[1] * gp.size[1] + gp.size[2] * gp.size[2]) + 5) : 10
     property int hoverAxis: -1        // 0 x, 1 y, 2 z
     property int rotAxis: -1          // Ring, der gerade gezogen wird
     property real rotDeg: 0           // Drehwinkel während des Ziehens (nur Anzeige, gespeichert beim Loslassen)
@@ -72,8 +72,8 @@ Item {
             var u = axisU[k], v = axisV[k], prev = null
             for (var j = 0; j <= n; j++) {
                 var t = 2 * Math.PI * j / n
-                var q = screenPoint(gc.x + gr * (Math.cos(t) * u.x + Math.sin(t) * v.x), gc.y + gr * (Math.cos(t) * u.y + Math.sin(t) * v.y),
-                                    gc.z + gr * (Math.cos(t) * u.z + Math.sin(t) * v.z))
+                var q = screenPoint(ringC.x + ringR * (Math.cos(t) * u.x + Math.sin(t) * v.x), ringC.y + ringR * (Math.cos(t) * u.y + Math.sin(t) * v.y),
+                                    ringC.z + ringR * (Math.cos(t) * u.z + Math.sin(t) * v.z))
                 if (prev) {
                     var ex = q.x - prev.x, ey = q.y - prev.y, l2 = ex * ex + ey * ey
                     var f = l2 > 0 ? Math.max(0, Math.min(1, ((mx - prev.x) * ex + (my - prev.y) * ey) / l2)) : 0
@@ -91,8 +91,8 @@ Item {
         var dl = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
         var den = d.x * n.x + d.y * n.y + d.z * n.z
         if (Math.abs(den) / dl < 0.12) return null
-        var t = ((gc.x - a.x) * n.x + (gc.y - a.y) * n.y + (gc.z - a.z) * n.z) / den
-        var w = Qt.vector3d(a.x + d.x * t - gc.x, a.y + d.y * t - gc.y, a.z + d.z * t - gc.z)
+        var t = ((ringC.x - a.x) * n.x + (ringC.y - a.y) * n.y + (ringC.z - a.z) * n.z) / den
+        var w = Qt.vector3d(a.x + d.x * t - ringC.x, a.y + d.y * t - ringC.y, a.z + d.z * t - ringC.z)
         var u = axisU[k], v = axisV[k]
         return Math.atan2(w.x * v.x + w.y * v.y + w.z * v.z, w.x * u.x + w.y * u.y + w.z * u.z) * 180 / Math.PI
     }
@@ -267,7 +267,7 @@ Item {
             // Drehringe: je Achse mehrere dünne Kreise (wirkt wie ein Band), der berührte heller und breiter
             Node {
                 visible: vg.gizmoOn
-                position: vg.gc
+                position: vg.ringC
                 Repeater3D {
                     model: 3
                     delegate: Node {
@@ -279,7 +279,7 @@ Item {
                             model: [-0.5, 0, 0.5, -1, 1]
                             delegate: Model {
                                 visible: !ringNode.dim && (Math.abs(modelData) < 0.9 || ringNode.hot)
-                                geometry: LineGeometry { segments: vg.ringSegs(ringNode.k, vg.gr + modelData * (ringNode.hot ? 0.45 : 0.3)) }
+                                geometry: LineGeometry { segments: vg.ringSegs(ringNode.k, vg.ringR + modelData * (ringNode.hot ? 0.45 : 0.3)) }
                                 materials: DefaultMaterial { diffuseColor: ringNode.hot ? Qt.lighter(vg.axisCol[ringNode.k], 1.25) : vg.axisCol[ringNode.k]; lighting: DefaultMaterial.NoLighting }
                             }
                         }
@@ -410,7 +410,7 @@ Item {
                 var ang = vg.ringAngle(vg.rotAxis, m.x, m.y)
                 if (ang === null) {
                     // Ring fast von der Kante gesehen: Mausweg quer zur Richtung von der Teilmitte im Bild
-                    var cs = vg.screenPoint(vg.gc.x, vg.gc.y, vg.gc.z)
+                    var cs = vg.screenPoint(vg.ringC.x, vg.ringC.y, vg.ringC.z)
                     var rx = lx - cs.x, ry = ly - cs.y, rl = Math.max(20, Math.hypot(rx, ry))
                     acc -= ((m.x - lx) * -ry + (m.y - ly) * rx) / (rl * rl) * 180 / Math.PI
                 } else {

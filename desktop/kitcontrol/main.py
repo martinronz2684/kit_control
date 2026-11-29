@@ -194,7 +194,8 @@ def main() -> int:
             import re
             bad = [p for p in problems if re.search(
                 r"is not a type|Cannot assign|Invalid property|Expected token|Syntax error|failed to load|"
-                r"Non-existent|is not installed|ReferenceError|TypeError|is not defined|Unable to assign|without a camera", p)]
+                r"Non-existent|is not installed|ReferenceError|TypeError|is not defined|Unable to assign|without a camera|"
+                r"Illegal property name|Illegal method name|Duplicate", p)]
             for p in problems:
                 print(("FEHLER " if p in bad else "Hinweis ") + p, file=sys.stderr)
             app.exit(1 if bad else 0)
@@ -574,7 +575,47 @@ def _selftest_mouse(app, engine, backend, out):
             v.setProperty("elev", 26); v.setProperty("yaw", -32)
         QTimer.singleShot(1200, lambda: (shot("anordnen-3d"), QTimer.singleShot(200, nxt)))
 
-    steps += [pack, iso, drag("top"), drag("front")]
+    def ring(axis_k, deg):
+        """Drehring ziehen: Teil 0 auswählen, Ring der Achse greifen und entlang des Kreises um deg ziehen."""
+        import math
+
+        def run():
+            v = vp()
+            if v is None:
+                say("FEHLER: 3D-Ansicht nicht gefunden"); return
+            v.setProperty("elev", 26); v.setProperty("yaw", -32)
+            backend.selectPart(0, "set")
+            QTimer.singleShot(800, go)
+
+        def go():
+            v = vp()
+            p = backend.core.scene.parts[0]
+            before = (p.rot_x, p.rot_y, p.rot_z)
+            c = v.property("ringC"); r = float(v.property("ringR"))
+            u = [(0, 1, 0), (0, 0, 1), (1, 0, 0)][axis_k]; w = [(0, 0, 1), (1, 0, 0), (0, 1, 0)][axis_k]
+
+            def at(t):
+                t = math.radians(t)
+                q = [c.x(), c.y(), c.z()]
+                q = [q[j] + r * (math.cos(t) * u[j] + math.sin(t) * w[j]) for j in range(3)]
+                sp = QMetaObject.invokeMethod(v, "screenPoint", Qt.DirectConnection, Q_RETURN_ARG("QVariant"),
+                                              Q_ARG("QVariant", q[0]), Q_ARG("QVariant", q[1]), Q_ARG("QVariant", q[2]))
+                return v.mapToScene(QPointF(sp.x(), sp.y()))
+            start = 300 if axis_k == 2 else 45            # Stelle des Rings, die man von schräg vorne gut greift
+            send(QEvent.MouseMove, at(start), Qt.NoButton); app.processEvents()
+            say(f"Ring {'xyz'[axis_k]}: Maus darüber -> hervorgehoben = {v.property('hoverAxis')}")
+            send(QEvent.MouseButtonPress, at(start), Qt.LeftButton); app.processEvents()
+            for k in range(1, 13):
+                send(QEvent.MouseMove, at(start + deg * k / 12), Qt.LeftButton); app.processEvents()
+            say(f"Ring {'xyz'[axis_k]}: Winkel beim Ziehen {v.property('rotDeg'):.1f}°")
+            shot(f"maus-ring-{'xyz'[axis_k]}")
+            send(QEvent.MouseButtonRelease, at(start + deg), Qt.NoButton); app.processEvents()
+            after = (p.rot_x, p.rot_y, p.rot_z)
+            say(f"Ring {'xyz'[axis_k]}: Lage {before} -> {after}" + ("" if after != before else " FEHLER nicht gedreht"))
+            QTimer.singleShot(400, nxt)
+        return run
+
+    steps += [pack, iso, drag("top"), drag("front"), ring(2, 40), ring(0, 30)]
 
     def nxt():
         if not steps:
