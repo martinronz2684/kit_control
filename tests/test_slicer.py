@@ -452,5 +452,36 @@ class BuildAreaTest(unittest.TestCase):
         SC.set_build(110)                                           # idealer Bereich schrumpft mit
         self.assertEqual(SC.IDEAL_XY, 110.0)
 
+
+class ThinWallOffsetTest(unittest.TestCase):
+    """Wand dünner als zwei Versätze (Fingerhut, unterste Schichten): versetzte Außen- und Lochkontur kreuzen
+    sich – das darf keine dünnen Brücken über der Öffnung ergeben, die Wand ist dann offen."""
+
+    def test_thin_wall_opens(self):
+        rect = np.array([[-5.5, -4], [5.5, -4], [5.5, 4], [-5.5, 4]], float)
+        circ = np.array([[3.75 * math.cos(a), 3.75 * math.sin(a)] for a in np.linspace(0, 2 * math.pi, 120, endpoint=False)])
+        out = G.offset(G.orient([rect, circ]), 0.2)
+        self.assertEqual(len(out), 2)                                  # zwei Halbmonde statt Ring mit Brücken
+        self.assertTrue(all(G.area(l) > 0 for l in out))
+        for i, a in enumerate(out):                                    # keine Kreuzungen mehr
+            for b in out[i + 1:]:
+                self.assertEqual(G._crossings(a, b), [])
+
+    def test_crossing_loops_resolved_exactly(self):
+        rect = np.array([[-5.5, -4], [5.5, -4], [5.5, 4], [-5.5, 4]], float)
+        r = 4.3
+        hole = np.array([[r * math.cos(a), r * math.sin(a)] for a in np.linspace(0, 2 * math.pi, 2000, endpoint=False)])[::-1]
+        res = G.resolve([rect, hole])
+        seg = r * r * math.acos(4 / r) - 4 * math.sqrt(r * r - 16)
+        want = (88 - (math.pi * r * r - 2 * seg)) / 2
+        self.assertEqual(len(res), 2)
+        for l in res:
+            self.assertAlmostEqual(G.area(l), want, places=2)
+
+    def test_untouched_without_crossings(self):
+        loops = G.orient([np.array([[0, 0], [10, 0], [10, 10], [0, 10]], float),
+                          np.array([[2, 2], [2, 4], [4, 4], [4, 2]], float)])
+        self.assertIs(G.resolve(loops), loops)
+
 if __name__ == "__main__":
     unittest.main()

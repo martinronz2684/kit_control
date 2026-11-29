@@ -174,6 +174,141 @@ def _intersect(p1, p2, p3, p4):
     return p1 + s * d1
 
 
+def _winding(pts: np.ndarray, loops: list[np.ndarray]) -> np.ndarray:
+    """Umlaufzahl je Punkt über alle (ausgerichteten) Polygone."""
+    w = np.zeros(len(pts), dtype=np.int64)
+    x, y = pts[:, 0][:, None], pts[:, 1][:, None]
+    for l in loops:
+        a, b = l, _nx(l)
+        ax, ay, bx, by = a[:, 0][None], a[:, 1][None], b[:, 0][None], b[:, 1][None]
+        cr = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+        up = (ay <= y) & (by > y) & (cr > 0)
+        dn = (ay > y) & (by <= y) & (cr < 0)
+        w += up.sum(1) - dn.sum(1)
+    return w
+
+
+def _crossings(A: np.ndarray, B: np.ndarray, same: bool = False):
+    """Schnittpunkte der Kanten zweier Polygone: (Kante in A, t in A, Kante in B, t in B, Punkt)."""
+    a0, a1 = A, _nx(A)
+    b0, b1 = B, _nx(B)
+    # nur Kanten, die den Hüllquader des anderen Polygons berühren
+    lo, hi = B.min(0) - 1e-9, B.max(0) + 1e-9
+    ia = np.flatnonzero((np.minimum(a0, a1) <= hi).all(1) & (np.maximum(a0, a1) >= lo).all(1))
+    lo, hi = A.min(0) - 1e-9, A.max(0) + 1e-9
+    ib = np.flatnonzero((np.minimum(b0, b1) <= hi).all(1) & (np.maximum(b0, b1) >= lo).all(1))
+    if not len(ia) or not len(ib):
+        return []
+    out = []
+    for c in range(0, len(ia), 256):
+        i = ia[c:c + 256][:, None]
+        p, r = a0[i], a1[i] - a0[i]
+        q, sv = b0[ib][None], (b1[ib] - b0[ib])[None]
+        den = r[..., 0] * sv[..., 1] - r[..., 1] * sv[..., 0]
+        qp = q - p
+        with np.errstate(all="ignore"):
+            t = (qp[..., 0] * sv[..., 1] - qp[..., 1] * sv[..., 0]) / den
+            u = (qp[..., 0] * r[..., 1] - qp[..., 1] * r[..., 0]) / den
+        hit = (np.abs(den) > 1e-14) & (t >= 0) & (t < 1) & (u >= 0) & (u < 1)
+        for ii, jj in zip(*np.nonzero(hit)):
+            ea, eb = int(i[ii, 0]), int(ib[jj])
+            if same and (abs(ea - eb) <= 1 or abs(ea - eb) == len(A) - 1):
+                continue
+            out.append((ea, float(t[ii, jj]), eb, float(u[ii, jj]), p[ii, 0] + t[ii, jj] * r[ii, 0]))
+    return out
+
+
+def resolve(loops: list[np.ndarray]) -> list[np.ndarray]:
+    """Sich kreuzende Polygone entwirren: Material = Umlaufzahl > 0 (Außen gegen, Löcher im Uhrzeigersinn).
+    Nötig nach dem Versatz, wenn eine Wand dünner als zwei Versätze ist: Dann kreuzen sich die versetzte
+    Außenkontur und die versetzte Lochkontur, und es entstünden dünne „Brücken“ quer über eine Öffnung.
+    Ohne Kreuzungen bleibt alles unverändert."""
+    n = len(loops)
+    if n < 2:
+        return loops
+    boxes = [(l.min(0), l.max(0)) for l in loops]
+    cuts: dict[int, list] = {}
+    for i in range(n):
+        for j in range(i + 1, n):
+            (la, ha), (lb, hb) = boxes[i], boxes[j]
+            if (la > hb).any() or (lb > ha).any():
+                continue
+            for ea, ta, eb, tb, pt in _crossings(loops[i], loops[j]):
+                key = (round(float(pt[0]), 9), round(float(pt[1]), 9))
+                cuts.setdefault(i, []).append((ea, ta, key, pt))
+                cuts.setdefault(j, []).append((eb, tb, key, pt))
+    if not cuts:
+        return loops
+    keep = [loops[i] for i in range(n) if i not in cuts]
+    # Stücke zwischen Kreuzungspunkten, jedes mit Anfangs- und Endknoten
+    pieces = []
+    for i, cl in cuts.items():
+        l = loops[i]
+        cl.sort(key=lambda c: (c[0], c[1]))
+        m = len(cl)
+        for k in range(m):
+            e0, t0, k0, p0 = cl[k]
+            e1, t1, k1, p1 = cl[(k + 1) % m]
+            pts = [p0]
+            if k + 1 < m and (e1 > e0 or (e1 == e0 and t1 > t0)):
+                idx = range(e0 + 1, e1 + 1)
+            else:                                           # über das Ende des Polygons hinweg
+                idx = list(range(e0 + 1, len(l))) + list(range(0, e1 + 1))
+            pts += [l[q] for q in idx]
+            pts.append(p1)
+            pc = np.asarray(pts, dtype=float)
+            if len(pc) >= 2:
+                pieces.append([pc, k0, k1])
+    # Rand der Fläche „Umlaufzahl > 0“: links positiv, rechts nicht (sonst umdrehen oder verwerfen)
+    eps = 1e-5
+    probes, mids = [], []
+    for pc, _, _ in pieces:
+        seg = np.diff(pc, axis=0)
+        L = np.hypot(seg[:, 0], seg[:, 1])
+        q = int(np.argmax(L))
+        d = seg[q] / max(L[q], 1e-15)
+        m = (pc[q] + pc[q + 1]) / 2
+        nrm = np.array([-d[1], d[0]])
+        probes += [m + eps * nrm, m - eps * nrm]
+    w = _winding(np.asarray(probes), loops).reshape(-1, 2)
+    edges = []
+    for (pc, k0, k1), (wl, wr) in zip(pieces, w):
+        if wl > 0 and wr <= 0:
+            edges.append([pc, k0, k1])
+        elif wr > 0 and wl <= 0:
+            edges.append([pc[::-1].copy(), k1, k0])
+    by_start: dict = {}
+    for e in edges:
+        by_start.setdefault(e[1], []).append(e)
+    used = set()
+    for e in edges:
+        if id(e) in used:
+            continue
+        chain = [e[0]]
+        used.add(id(e))
+        start, cur = e[1], e
+        for _ in range(len(edges) + 1):
+            if cur[2] == start:
+                break
+            cand = [c for c in by_start.get(cur[2], []) if id(c) not in used]
+            if not cand:
+                break
+            din = cur[0][-1] - cur[0][-2]
+            def turn(c):                                     # am weitesten rechts abbiegen
+                dout = c[0][1] - c[0][0]
+                return math.atan2(din[0] * dout[1] - din[1] * dout[0], din[0] * dout[0] + din[1] * dout[1])
+            nxt = min(cand, key=turn)
+            used.add(id(nxt))
+            chain.append(nxt[0][1:])
+            cur = nxt
+        lp = np.concatenate(chain)
+        if len(lp) > 1 and np.allclose(lp[0], lp[-1], atol=1e-9):
+            lp = lp[:-1]
+        if len(lp) >= 3 and abs(area(lp)) > 1e-6:
+            keep.append(lp)
+    return keep
+
+
 def offset(loops: list[np.ndarray], d: float, keep_thin: bool = False) -> list[np.ndarray]:
     """Alle (ausgerichteten) Polygone eines Querschnitts um d nach innen versetzen.
     keep_thin: dünne Wände, die beim vollen Versatz verschwinden würden, mit halbem Versatz und notfalls
@@ -187,7 +322,7 @@ def offset(loops: list[np.ndarray], d: float, keep_thin: bool = False) -> list[n
                 q = l.copy()
         if q is not None:
             out.append(q)
-    return out
+    return resolve(out)
 
 
 def _rows(loops, spacing, angle):
