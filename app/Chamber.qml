@@ -19,7 +19,7 @@ Item {
                                         // eine Bildzeile = 0,5 mm (kitctl/pjob.py XRAY_ROW_MM)
     property real printedMm: 0          // davon schon gedruckt (wird gezeigt)
     readonly property real k: (408 - 226) / 110   // Zeichnungseinheiten pro mm
-    readonly property int top: 224
+    readonly property int surf: 224        // Pulverebene
     function sweep() { if (printing) sweepAnim.restart() }
 
     width: 540; height: labels ? 476 : 420
@@ -34,7 +34,7 @@ Item {
     component Powder: Item {
         id: pw
         property real floorY
-        y: c.top; width: 192; height: Math.max(0, floorY - c.top); clip: true
+        y: c.surf; width: 192; height: Math.max(0, floorY - c.surf); clip: true
         Rectangle {
             anchors.fill: parent
             gradient: Gradient { GradientStop { position: 0; color: "#e6e8ea" } GradientStop { position: 0.15; color: "#d9dcdf" } GradientStop { position: 1; color: "#b9bdc2" } }
@@ -75,7 +75,7 @@ Item {
         }
         // warme Oberfläche
         Rectangle {
-            x: 104; y: c.top; width: 192; height: 9
+            x: 104; y: c.surf; width: 192; height: 9
             opacity: c.heating ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 800 } }
             gradient: Gradient { GradientStop { position: 0; color: "#73ff9a6a" } GradientStop { position: 1; color: "#00ff9a6a" } }
@@ -85,7 +85,7 @@ Item {
         // frisch belichtete Bahn
         Rectangle {
             id: track
-            x: 138; y: c.top - 0.8; height: 2; color: "#a8e4f5"
+            x: 138; y: c.surf - 0.8; height: 2; color: "#a8e4f5"
             width: Math.max(0, laser.tx - x)
             visible: laser.visible
         }
@@ -123,8 +123,8 @@ Item {
                 NumberAnimation { to: 230; duration: 1800; easing.type: Easing.InOutSine }
             }
             onTxChanged: if (tx < track.x + 4) track.x = Math.max(110, tx - 40)
-            readonly property real len: Math.sqrt(Math.pow(tx - 200, 2) + Math.pow(c.top - 80.5, 2))
-            readonly property real ang: Math.atan2(tx - 200, c.top - 80.5) * 180 / Math.PI
+            readonly property real len: Math.sqrt(Math.pow(tx - 200, 2) + Math.pow(c.surf - 80.5, 2))
+            readonly property real ang: Math.atan2(tx - 200, c.surf - 80.5) * 180 / Math.PI
             Rectangle {
                 x: 196.5; y: 80.5; width: 7; height: laser.len; radius: 3.5; transformOrigin: Item.Top; rotation: -laser.ang
                 color: "#2fa6cc"; opacity: 0.12
@@ -134,19 +134,19 @@ Item {
                 gradient: Gradient { GradientStop { position: 0; color: "#406fc6e6" } GradientStop { position: 1; color: "#d9f4ff" } }
             }
             Image {
-                source: "assets/kammer-fleck.png"; width: 32; height: 32; x: laser.tx - 16; y: c.top - 16
+                source: "assets/kammer-fleck.png"; width: 32; height: 32; x: laser.tx - 16; y: c.surf - 16
                 SequentialAnimation on scale {
                     running: c.printing; loops: Animation.Infinite
                     NumberAnimation { to: 1.2; duration: 300 } NumberAnimation { to: 0.9; duration: 300 }
                 }
             }
-            Rectangle { x: laser.tx - 1.8; y: c.top - 1.8; width: 3.6; height: 3.6; radius: 1.8; color: "white" }
+            Rectangle { x: laser.tx - 1.8; y: c.surf - 1.8; width: 3.6; height: 3.6; radius: 1.8; color: "white" }
         }
 
         // Beschichter: parkt rechts auf dem Deck, fährt bei jeder neuen Schicht über beide Behälter
         Item {
             id: coater
-            x: 524 - 24; y: c.top - 42; width: 86; height: 46
+            x: 524 - 24; y: c.surf - 42; width: 86; height: 46
             Image {   // Pulverwulst vor der Klinge, nur unterwegs über dem Pulver
                 source: "assets/kammer-wulst.png"; x: 0; y: 26; width: 26; height: 16
                 opacity: sweepAnim.running && coater.x < 470 && coater.x > 80 ? 1 : 0
