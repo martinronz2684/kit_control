@@ -705,7 +705,7 @@ Window {
                         Item {
                             id: well
                             x: 26; y: 108; width: parent.width - 26 - 14 - 76 - 18; height: parent.height - 108 - 16
-                            readonly property real plateY: 2 + ax.depth / 110 * (height - 16)
+                            property real plateY: 2 + ax.depth / 110 * (height - 16)
                             Behavior on plateY { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                             Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: "#15181c" } GradientStop { position: 1; color: "#0b0d10" } } }
                             Rectangle {   // Spindel
