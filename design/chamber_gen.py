@@ -4,7 +4,7 @@ Koordinaten wie app/Chamber.qml: 660 × 440 Zeichnungseinheiten, Pulverebene y =
 Baukammer x 104–296, Vorrat x 298–490, Boden y = 418. Bilder in doppelter Auflösung.
 Aufruf: python3 design/chamber_gen.py   (braucht google-chrome oder chromium zum Rendern)
 """
-import os, random, shutil, subprocess, sys, tempfile, zlib, struct
+import os, random, shutil, subprocess, sys, tempfile
 
 TOP, B0, W, FLOOR = 224, 104, 192, 418
 R0 = B0 + W + 2
@@ -23,7 +23,7 @@ DEFS = """<defs>
 <linearGradient id="reflinnen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7cdd3"/><stop offset="1" stop-color="#6b737c"/></linearGradient>
 <linearGradient id="licht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a55" stop-opacity=".26"/><stop offset="1" stop-color="#ff8a55" stop-opacity=".03"/></linearGradient>
 <linearGradient id="klinge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf2"/><stop offset="1" stop-color="#7f8892"/></linearGradient>
-<linearGradient id="pulver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e8ea"/><stop offset="1" stop-color="#c9cdd1"/></linearGradient>
+<linearGradient id="pulver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3c7cc"/><stop offset="1" stop-color="#a5aab0"/></linearGradient>
 <radialGradient id="spot"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="#c8f0ff"/><stop offset=".5" stop-color="#2fa6cc" stop-opacity=".45"/><stop offset="1" stop-color="#2fa6cc" stop-opacity="0"/></radialGradient>
 <radialGradient id="glut"><stop offset="0" stop-color="#ffd2a8"/><stop offset=".35" stop-color="#ff7a45" stop-opacity=".8"/><stop offset="1" stop-color="#ff7a45" stop-opacity="0"/></radialGradient>
 <filter id="weich" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>
@@ -144,21 +144,31 @@ ASSETS = {   # Name: (viewBox x, y, w, h, Inhalt)
 
 
 def grain_tile(path, n=128, seed=7):
-    """Pulverkorn als Kachel: dunkle Punkte mit geringer Deckkraft (Graustufe + Alpha)."""
+    """Pulverkorn als nahtlose Kachel: helle und dunkle Körner plus leichte Wolken, damit das Pulver
+    nicht wie eine feste Fläche wirkt."""
+    from PIL import Image, ImageFilter
     rnd = random.Random(seed)
-    rows = []
+    cells = 10
+    s = Image.new("L", (cells, cells))
+    s.putdata([int(rnd.random() * 255) for _ in range(cells * cells)])
+    big = Image.new("L", (cells * 3, cells * 3))
+    for i in range(3):
+        for j in range(3):
+            big.paste(s, (i * cells, j * cells))
+    clouds = big.resize((n * 3, n * 3), Image.BICUBIC).filter(ImageFilter.GaussianBlur(n / cells / 2)).crop((n, n, 2 * n, 2 * n)).load()
+    im = Image.new("RGBA", (n, n))
+    p = im.load()
     for y in range(n):
-        row = bytearray([0])
         for x in range(n):
-            a = int(abs(rnd.gauss(0, 1)) * 9)
-            row += bytes([60, min(34, a)])
-        rows.append(bytes(row))
-    raw = b"".join(rows)
-    def chunk(t, d):
-        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 4, 0, 0, 0)) \
-        + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    open(path, "wb").write(png)
+            u = rnd.random()
+            v = (clouds[x, y] - 128) / 128 * 30
+            if u < 0.3:
+                p[x, y] = (20, 22, 26, int(rnd.uniform(.3, 1) * 80))
+            elif u < 0.6:
+                p[x, y] = (255, 255, 255, int(rnd.uniform(.3, 1) * 50))
+            else:
+                p[x, y] = (255, 255, 255, int(v)) if v > 0 else (10, 12, 14, int(-v))
+    im.save(path)
 
 
 def render():

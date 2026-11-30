@@ -37,10 +37,17 @@ Item {
         y: c.surf; width: 192; height: Math.max(0, floorY - c.surf); clip: true
         Rectangle {
             anchors.fill: parent
-            gradient: Gradient { GradientStop { position: 0; color: "#e6e8ea" } GradientStop { position: 0.15; color: "#d9dcdf" } GradientStop { position: 1; color: "#b9bdc2" } }
+            gradient: Gradient { GradientStop { position: 0; color: "#bfc3c8" } GradientStop { position: 0.1; color: "#a9aeb4" } GradientStop { position: 1; color: "#7a8088" } }
         }
-        Image { anchors.fill: parent; source: "assets/kammer-korn.png"; fillMode: Image.Tile; smooth: false }
-        Rectangle { width: parent.width; height: 1.6; color: "#f4f6f8" }
+        Image {   // Korn in halber Größe: feiner als ein Bildpunkt der Kachel
+            width: parent.width * 2; height: parent.height * 2; scale: 0.5; transformOrigin: Item.TopLeft
+            source: "assets/kammer-korn.png"; fillMode: Image.Tile; smooth: true }
+        // Schatten an den Wänden: das Pulver liegt im Schacht, keine Platte davor
+        Rectangle { width: 12; height: parent.height
+            gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#55080a0c" } GradientStop { position: 1; color: "#00080a0c" } } }
+        Rectangle { x: parent.width - 12; width: 12; height: parent.height
+            gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#00080a0c" } GradientStop { position: 1; color: "#55080a0c" } } }
+        Rectangle { width: parent.width; height: 1.2; color: "#d8dce0" }
     }
     component Plate: Image {
         source: "assets/kammer-platte.png"; width: 190; height: 14; smooth: true

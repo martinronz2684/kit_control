@@ -728,9 +728,15 @@ Window {
                             Item {
                                 width: parent.width; height: well.plateY; clip: true
                                 Rectangle { anchors.fill: parent
-                                    gradient: Gradient { GradientStop { position: 0; color: "#e6e8ea" } GradientStop { position: 0.15; color: "#d9dcdf" } GradientStop { position: 1; color: "#b9bdc2" } } }
-                                Image { anchors.fill: parent; source: "assets/kammer-korn.png"; fillMode: Image.Tile; smooth: false }
-                                Rectangle { width: parent.width; height: 1.6; color: "#f4f6f8" }
+                                    gradient: Gradient { GradientStop { position: 0; color: "#bfc3c8" } GradientStop { position: 0.1; color: "#a9aeb4" } GradientStop { position: 1; color: "#7a8088" } } }
+                                Image {   // Korn in halber Größe: feiner als ein Bildpunkt der Kachel
+                                    width: parent.width * 2; height: parent.height * 2; scale: 0.5; transformOrigin: Item.TopLeft
+                                    source: "assets/kammer-korn.png"; fillMode: Image.Tile; smooth: true }
+                                Rectangle { width: 10; height: parent.height
+                                    gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#55080a0c" } GradientStop { position: 1; color: "#00080a0c" } } }
+                                Rectangle { x: parent.width - 10; width: 10; height: parent.height
+                                    gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#00080a0c" } GradientStop { position: 1; color: "#55080a0c" } } }
+                                Rectangle { width: parent.width; height: 1.2; color: "#d8dce0" }
                             }
                             Image { y: well.plateY; width: parent.width; height: 14; source: "assets/kammer-platte.png"; smooth: true }
                             // Bleche mit Lichtkante, Skala alle 10 mm
