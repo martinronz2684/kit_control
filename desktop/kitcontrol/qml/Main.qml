@@ -287,7 +287,7 @@ ApplicationWindow {
                             Rectangle {
                                 width: 24; height: 24; radius: 12
                                 color: win.page === index ? win.cAcc : win.cTrack
-                                Text { anchors.centerIn: parent; text: index + 1; color: "white"; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                Text { anchors.centerIn: parent; text: index + 1; color: win.page === index ? (win.light ? "white" : "#061419") : win.cMut2; font.pixelSize: 12; font.weight: Font.DemiBold }
                             }
                             Text {
                                 text: win.t(modelData)
