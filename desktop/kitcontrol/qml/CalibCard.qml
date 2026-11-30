@@ -90,6 +90,18 @@ Card {
             Layout.fillWidth: true; font.pixelSize: 12; color: win.cErrInk
             text: win.t("Mehr als ±5 % – das erlaubt auch Central nicht. Bitte mechanisch nachjustieren.")
         }
+        // Warum Muster und Schreiben gesperrt sind – sonst bleibt der Knopf ohne Erklärung grau
+        Body {
+            readonly property string why: !backend.connected ? win.t("Gesperrt: Kit Control ist nicht verbunden.")
+                : win.kit.connected !== true ? win.t("Gesperrt: Der Pi hat keine Verbindung zum Kit.")
+                : win.kit.printing === true ? (win.kit.state === 9 ? win.t("Gesperrt: Der Kit kühlt noch ab. Sobald er „Bereit“ meldet, lässt sich die Skalierung setzen.")
+                                                                  : win.t("Gesperrt: Der Kit druckt."))
+                : !win.remoteOn ? win.t("Gesperrt: „Bedienung vom PC“ ist am Kit ausgeschaltet (Kit-Display → System). Alternativ die Werte direkt am Kit unter System → Kalibrieren eintragen.")
+                : ""
+            visible: why !== "" && cc.anyNew
+            Layout.fillWidth: true; font.pixelSize: 12; color: win.cWarnInk
+            text: why
+        }
         KButton {
             text: win.t("Auf den Kit schreiben")
             kind: "pri"
