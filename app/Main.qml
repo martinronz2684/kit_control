@@ -1147,9 +1147,11 @@ Window {
                 Rectangle {
                     id: calcOvl
                     parent: root; anchors.fill: parent; color: "#cc000000"; visible: false; z: 20
-                    property var soll: ({ x: 50, y: 50, z: 50 })
-                    property var ist: ({ x: 50, y: 50, z: 50 })
-                    function open() { visible = true }
+                    // Kalibrierteil aus Kit Control: 40 × 40 × 5 mm. Messwerte starten bei jedem Öffnen beim Soll,
+                    // damit ein alter Messwert nicht ein zweites Mal gegen die inzwischen geänderte Skalierung zählt
+                    property var soll: ({ x: 40, y: 40, z: 5 })
+                    property var ist: ({ x: 40, y: 40, z: 5 })
+                    function open() { ist = { x: soll.x, y: soll.y, z: soll.z }; visible = true }
                     function bump(which, k, d) {
                         var o = which === "soll" ? soll : ist
                         var n = { x: o.x, y: o.y, z: o.z }; n[k] = Math.max(1, Math.round((o[k] + d) * 100) / 100)
@@ -1157,11 +1159,11 @@ Window {
                     }
                     MouseArea { anchors.fill: parent }
                     Panel {
-                        anchors.centerIn: parent; width: 640; height: 330; color: "#1b1b1f"
+                        anchors.centerIn: parent; width: 740; height: 330; color: win.cPanel
                         Column {
                             anchors.fill: parent; anchors.margins: 16; spacing: 10
                             Text { text: "Aus Messung berechnen"; color: win.cInk; font.family: win.fontName; font.pixelSize: 20; font.weight: Font.Medium }
-                            Lbl { text: "Kalibrierdruck vermessen. Berücksichtigt die im Kit eingestellte Skalierung." }
+                            Lbl { text: "Kalibrierteil 40 × 40 × 5 mm außen messen (Nut hinten = Y). Gilt für ein Teil, das mit der jetzt eingestellten Skalierung gedruckt wurde." }
                             Repeater {
                                 model: [["X", "x"], ["Y", "y"], ["Z", "z"]]
                                 Row {
@@ -1173,11 +1175,13 @@ Window {
                                     KButton { width: 40; height: 44; text: "+"; onClicked: calcOvl.bump("soll", modelData[1], 1) }
                                     Item { width: 10; height: 1 }
                                     Lbl { width: 22; anchors.verticalCenter: parent.verticalCenter; text: "Ist" }
+                                    KButton { width: 44; height: 44; size: 12; text: "−1"; onClicked: calcOvl.bump("ist", modelData[1], -1) }
                                     KButton { width: 50; height: 44; size: 12; text: "−0,1"; onClicked: calcOvl.bump("ist", modelData[1], -0.1) }
                                     KButton { width: 54; height: 44; size: 12; text: "−0,01"; onClicked: calcOvl.bump("ist", modelData[1], -0.01) }
                                     Text { width: 84; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignHCenter; text: Api.de(calcOvl.ist[modelData[1]].toFixed(2)) + " mm"; color: win.cInk; font.family: win.fontName; font.pixelSize: 15 }
                                     KButton { width: 54; height: 44; size: 12; text: "+0,01"; onClicked: calcOvl.bump("ist", modelData[1], 0.01) }
                                     KButton { width: 50; height: 44; size: 12; text: "+0,1"; onClicked: calcOvl.bump("ist", modelData[1], 0.1) }
+                                    KButton { width: 44; height: 44; size: 12; text: "+1"; onClicked: calcOvl.bump("ist", modelData[1], 1) }
                                 }
                             }
                             Row {
