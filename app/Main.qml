@@ -44,9 +44,10 @@ Window {
     property var moved: ({ print: 0, reservoir: 0 })
     property var zero: ({ print: 0, reservoir: 0 })     // „0 setzen“: Anzeige zählt ab hier
     // Wo die Platte in den Grafiken steht, wenn „0 setzen“ gedrückt wurde: Bauplattform oben (Nullpunkt =
-    // Druckbeginn). Der Vorrat startet oben bei 0; „0 setzen“ verschiebt ihn in der Grafik nicht – die Platte
+    // Druckbeginn). Der Vorrat wird gefüllt angenommen (Platte 75 mm tief, der Kit meldet die Lage nicht);
+    // „0 setzen“ verschiebt ihn in der Grafik nicht – die Platte
     // bleibt dort gezeichnet, wo sie steht (z. B. heruntergefahren zum Laden), nur die Zahl beginnt bei 0
-    property var anchor: ({ print: 70, reservoir: 0 })
+    property var anchor: ({ print: 70, reservoir: 75 })
     property var zeroed: ({ print: false, reservoir: false })
     function setZero(k) {
         var z = { print: win.zero.print, reservoir: win.zero.reservoir }
@@ -603,8 +604,8 @@ Window {
                         model: [["Pulverbett", "surface"], ["Kammer", "chamber"]]
                         Panel {
                             width: parent.width; height: 78
-                            readonly property real v: win.st[modelData[1]]
-                            readonly property real goal: win.st.printing ? win.st["target_" + modelData[1] + "_print"] : win.st["target_" + modelData[1] + "_warmup"]
+                            readonly property var v: win.st[modelData[1]]
+                            readonly property var goal: win.st.printing ? win.st["target_" + modelData[1] + "_print"] : win.st["target_" + modelData[1] + "_warmup"]
                             Lbl { x: 14; y: 10; text: modelData[0] }
                             Text { x: 14; y: 28; text: Api.de(parent.v) + "°"; color: win.tcol(parent.v, parent.goal)
                                 font.family: win.fontName; font.pixelSize: 34; font.weight: Font.Light; font.letterSpacing: -1 }
@@ -1395,7 +1396,7 @@ Window {
                         anchors.fill: parent; anchors.margins: 14; spacing: 0
                         Item {
                             width: parent.width; height: 34
-                            Lbl { anchors.verticalCenter: parent.verticalCenter; text: "Gemessene Abweichung des Lasers" }
+                            Lbl { anchors.verticalCenter: parent.verticalCenter; text: "Gemessene Abweichung" }
                             Rectangle {
                                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                 width: stx.implicitWidth + 22; height: 26; radius: 13
@@ -1495,7 +1496,7 @@ Window {
                         anchors.fill: parent; anchors.margins: 12; contentHeight: msgCol.height; clip: true
                         Column {
                             id: msgCol; width: parent.width; spacing: 6
-                            Lbl { text: "Hinweise vom Kit (der Kit druckt trotzdem)" }
+                            Lbl { text: "Hinweise vom Kit" }
                             Text { visible: !(win.st.errors || []).length && !(win.st.warnings || []).length; text: "Keine Hinweise."; color: win.cInk; font.family: win.fontName; font.pixelSize: 13 }
                             Repeater {
                                 model: (win.st.errors || []).map(function (m) { m.err = true; return m }).concat(win.st.warnings || [])
@@ -1564,7 +1565,7 @@ Window {
                             })
                         }
                     }
-                    Lbl { text: "PC-Verbindung für Central" }
+                    Lbl { text: "Verbindung für Central" }
                     Seg {
                         width: parent.width; height: 32
                         items: [["WLAN", "wlan"], ["USB", "usb"]]

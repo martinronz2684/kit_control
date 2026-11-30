@@ -143,15 +143,15 @@ ASSETS = {   # Name: (viewBox x, y, w, h, Inhalt)
 }
 
 
-def grain_tile(path, n=64, seed=7):
+def grain_tile(path, n=128, seed=7):
     """Pulverkorn als Kachel: dunkle Punkte mit geringer Deckkraft (Graustufe + Alpha)."""
     rnd = random.Random(seed)
     rows = []
     for y in range(n):
         row = bytearray([0])
         for x in range(n):
-            a = int(max(0, rnd.gauss(0, 1)) * 34)
-            row += bytes([40, min(90, a)])
+            a = int(abs(rnd.gauss(0, 1)) * 9)
+            row += bytes([60, min(34, a)])
         rows.append(bytes(row))
     raw = b"".join(rows)
     def chunk(t, d):
