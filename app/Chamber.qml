@@ -33,8 +33,8 @@ Item {
 
     component Powder: Item {
         id: pw
-        property real bottom
-        y: c.top; width: 192; height: Math.max(0, bottom - c.top); clip: true
+        property real floorY
+        y: c.top; width: 192; height: Math.max(0, floorY - c.top); clip: true
         Rectangle {
             anchors.fill: parent
             gradient: Gradient { GradientStop { position: 0; color: "#e6e8ea" } GradientStop { position: 0.15; color: "#d9dcdf" } GradientStop { position: 1; color: "#b9bdc2" } }
@@ -53,11 +53,11 @@ Item {
         Image { anchors.fill: parent; source: "assets/kammer-hinten.png"; smooth: true; mipmap: true }
 
         // Vorrat
-        Powder { x: 298; bottom: c.resY }
+        Powder { x: 298; floorY: c.resY }
         Plate { x: 299; y: c.resY }
 
         // Baukammer: Pulverkuchen, darin der Job als Röntgenbild bis zur aktuellen Schicht
-        Powder { id: cake; x: 104; bottom: c.buildY }
+        Powder { id: cake; x: 104; floorY: c.buildY }
         Item {
             readonly property real mm: xr.status === Image.Ready ? xr.sourceSize.height * 0.5 : 0
             x: 104; width: 192; clip: true
