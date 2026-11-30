@@ -1,32 +1,182 @@
-L='#c9ced6'; D='#3a3d44'; P='#5cc3e3'
-B0,W=104,192; R0=B0+W+2          # Baukammer 104–296, Blech, Vorrat 298–490
-DL,DR=96,560                      # Deck: links knapp, rechts Parkplatz für den Beschichter
-defs='''<pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.55" fill="#8b9099"/><circle cx="3" cy="3" r="0.45" fill="#6d727b"/></pattern>'''
-s=f'<rect x="{DL}" y="224" width="{DR-DL}" height="196" rx="6" fill="none" stroke="{D}" stroke-width="1.2"/>'
-# Pulver
-s+=f'<rect x="{B0}" y="224" width="{W}" height="122" fill="url(#dots)"/>'
-s+=f'<rect x="{R0}" y="224" width="{W}" height="58" fill="url(#dots)"/>'
-# Bauteile
-for x,y,w,h in [(124,262,54,72),(196,290,78,44),(124,238,40,18)]:
-    s+=f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="{P}" fill-opacity="0.16" stroke="{P}" stroke-width="1.2"/>'
-# Kammern aus Blech: linke Wand, gemeinsames Blech, rechte Wand, Boden mit Durchführung
-s+=f'<path d="M{B0-1} 224 V418 H{R0+W+1} V224 M{B0+W+1} 224 V418" stroke="{L}" stroke-width="1.5" fill="none"/>'
-# Plattformen und Spindeln
-for x,ph in ((B0,346),(R0,282)):
-    s+=f'<rect x="{x+1}" y="{ph}" width="{W-2}" height="8" rx="1" fill="#b4bac2" stroke="{L}" stroke-width="1"/>'
-# Deck (Blech): bis an die Kammerkanten, dazwischen offen
-s+=f'<path d="M{DL} 224 H{B0-1} M{R0+W+1} 224 H{DR}" stroke="{L}" stroke-width="1.5"/>'
-# IR-Heizer: schmal, beide über der Bauplatte
-for cx in (150,250):
-    s+=f'<path d="M{cx-30} 88 h60 l-5 9 h-50 z" fill="none" stroke="{L}" stroke-width="1.2"/>'
-    s+=f'<rect x="{cx-23}" y="99" width="46" height="4.5" rx="2.25" fill="#ff7a45"/>'
-s+=f'<path d="M127 106 L{B0+2} 220 M173 106 L196 220 M227 106 L204 220 M273 106 L{B0+W-2} 220" stroke="#ff7a45" stroke-opacity="0.35" stroke-dasharray="3 4"/>'
-# Laserkopf mittig über der Bauplatte
-s+=f'<rect x="180" y="30" width="40" height="40" rx="6" fill="none" stroke="{L}" stroke-width="1.2"/><path d="M184 22h32 M184 26h32" stroke="{L}"/><rect x="194" y="70" width="12" height="9" fill="none" stroke="{L}" stroke-width="1.2"/><circle cx="212" cy="38" r="1.8" fill="{P}"/>'
-open('/tmp/f/chamber.html','w').write(f'<html><body style="margin:0;background:transparent"><svg viewBox="0 0 660 440" width="1320" height="880" xmlns="http://www.w3.org/2000/svg"><defs>{defs}</defs>{s}</svg></body></html>')
-coater=f'''<html><body style="margin:0;background:transparent"><svg viewBox="0 0 60 40" width="120" height="80" xmlns="http://www.w3.org/2000/svg">
-<rect x="4.6" y="8.6" width="50.8" height="19" rx="3.5" fill="#151518" stroke="{L}" stroke-width="1.2"/>
-<path d="M10 27.6 V35.5 H50 V27.6" fill="#151518" stroke="{L}" stroke-width="1.2"/>
-<line x1="12" y1="35.5" x2="48" y2="35.5" stroke="{L}" stroke-width="1.6"/>
-<circle cx="48" cy="14.5" r="1.5" fill="{P}"/></svg></body></html>'''
-open('/tmp/f/coater.html','w').write(coater)
+"""Erzeugt die Bilder der Baukammergrafik (app/assets/kammer-*.png) aus SVG.
+
+Koordinaten wie app/Chamber.qml: 660 × 440 Zeichnungseinheiten, Pulverebene y = 224,
+Baukammer x 104–296, Vorrat x 298–490, Boden y = 418. Bilder in doppelter Auflösung.
+Aufruf: python3 design/chamber_gen.py   (braucht google-chrome oder chromium zum Rendern)
+"""
+import os, random, shutil, subprocess, sys, tempfile, zlib, struct
+
+TOP, B0, W, FLOOR = 224, 104, 192, 418
+R0 = B0 + W + 2
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "assets")
+
+DEFS = """<defs>
+<linearGradient id="innen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15181c"/><stop offset="1" stop-color="#0b0d10"/></linearGradient>
+<linearGradient id="blech" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d8792"/><stop offset=".25" stop-color="#4c545e"/><stop offset="1" stop-color="#2c3238"/></linearGradient>
+<linearGradient id="deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a94a0"/><stop offset=".2" stop-color="#4f5761"/><stop offset="1" stop-color="#2a3036"/></linearGradient>
+<linearGradient id="platte" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8c0c9"/><stop offset=".3" stop-color="#7e8792"/><stop offset="1" stop-color="#4a525b"/></linearGradient>
+<linearGradient id="spindel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a4048"/><stop offset=".4" stop-color="#a6aeb8"/><stop offset="1" stop-color="#3a4048"/></linearGradient>
+<linearGradient id="eloxal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a2f36"/><stop offset=".35" stop-color="#4a525c"/><stop offset=".6" stop-color="#2f353c"/><stop offset="1" stop-color="#1c2025"/></linearGradient>
+<linearGradient id="eloxalv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a525c"/><stop offset="1" stop-color="#22272d"/></linearGradient>
+<linearGradient id="linse" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5b636d"/><stop offset=".45" stop-color="#c9d0d8"/><stop offset="1" stop-color="#3b4249"/></linearGradient>
+<linearGradient id="reflektor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a626c"/><stop offset="1" stop-color="#1e2328"/></linearGradient>
+<linearGradient id="reflinnen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7cdd3"/><stop offset="1" stop-color="#6b737c"/></linearGradient>
+<linearGradient id="licht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a55" stop-opacity=".26"/><stop offset="1" stop-color="#ff8a55" stop-opacity=".03"/></linearGradient>
+<linearGradient id="klinge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf2"/><stop offset="1" stop-color="#7f8892"/></linearGradient>
+<linearGradient id="pulver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e8ea"/><stop offset="1" stop-color="#c9cdd1"/></linearGradient>
+<radialGradient id="spot"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="#c8f0ff"/><stop offset=".5" stop-color="#2fa6cc" stop-opacity=".45"/><stop offset="1" stop-color="#2fa6cc" stop-opacity="0"/></radialGradient>
+<radialGradient id="glut"><stop offset="0" stop-color="#ffd2a8"/><stop offset=".35" stop-color="#ff7a45" stop-opacity=".8"/><stop offset="1" stop-color="#ff7a45" stop-opacity="0"/></radialGradient>
+<filter id="weich" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>
+<filter id="schatten" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".55"/></filter>
+</defs>"""
+
+
+def coil(cx):
+    return " ".join(f"{'L' if i else 'M'}{cx-23+i*2:.1f} {98 if i % 2 else 101}" for i in range(24))
+
+
+def back():
+    s = []
+    for x in (B0, R0):
+        cx = x + W / 2
+        s.append(f'<rect x="{x}" y="{TOP}" width="{W}" height="{FLOOR-TOP}" fill="url(#innen)"/>')
+        s.append(f'<rect x="{x+18}" y="{TOP}" width="3" height="{FLOOR-TOP}" fill="#2a3036"/><rect x="{x+W-21}" y="{TOP}" width="3" height="{FLOOR-TOP}" fill="#2a3036"/>')
+        s.append(f'<rect x="{cx-3.5}" y="{TOP}" width="7" height="{FLOOR-TOP}" fill="url(#spindel)"/>')
+        for yy in range(TOP + 2, FLOOR, 4):
+            s.append(f'<line x1="{cx-3.5}" y1="{yy}" x2="{cx+3.5}" y2="{yy+1.6}" stroke="#2a2f35" stroke-width=".7" opacity=".7"/>')
+    return s
+
+
+def heater_cold(cx):
+    return [
+        '<g filter="url(#schatten)">',
+        f'<rect x="{cx-2}" y="74" width="4" height="10" fill="#4a525c"/>',
+        f'<path d="M{cx-34} 84 h68 l-7 17 h-54 z" fill="url(#reflektor)"/>',
+        f'<path d="M{cx-29} 88 h58 l-5 12 h-48 z" fill="url(#reflinnen)" opacity=".55"/>',
+        '</g>',
+        f'<rect x="{cx-26}" y="96.5" width="52" height="6" rx="3" fill="#dfe6ec" opacity=".35"/>',
+        f'<path d="{coil(cx)}" stroke="#6a4a3c" stroke-width="1" fill="none"/>',
+        f'<rect x="{cx-26}" y="96.5" width="52" height="1.2" rx=".6" fill="#ffffff" opacity=".35"/>',
+    ]
+
+
+def laser_head():
+    s = ['<g filter="url(#schatten)">',
+         '<rect x="176" y="18" width="48" height="9" rx="2" fill="url(#eloxalv)" stroke="#69727d" stroke-width=".6"/>']
+    for i in range(5):
+        s.append(f'<line x1="{181+i*9.5}" y1="20.5" x2="{181+i*9.5}" y2="24.5" stroke="#15181c" stroke-width="2"/>')
+    s.append('<rect x="174" y="27" width="52" height="34" rx="2" fill="url(#eloxal)"/>')
+    for i in range(11):
+        s.append(f'<rect x="{176.5+i*4.7:.1f}" y="27" width="2.2" height="34" fill="#5b646f" opacity=".55"/>')
+    s += ['<rect x="174" y="27" width="52" height="1" fill="#8a94a0"/>',
+          '<rect x="182" y="61" width="36" height="8" rx="1.5" fill="url(#eloxalv)"/>',
+          '<rect x="193" y="69" width="14" height="9" fill="url(#linse)"/>',
+          '<rect x="191" y="72" width="18" height="2" fill="#2a2f35"/>',
+          '<rect x="195" y="78" width="10" height="2.5" rx="1" fill="#1a1d21"/>',
+          '<circle cx="213" cy="65" r="1.6" fill="#34505a"/>', '</g>']
+    return s
+
+
+def front():
+    s = []
+    for x, w in ((B0 - 7, 7), (B0 + W, 2), (R0 + W, 7)):
+        s.append(f'<rect x="{x}" y="{TOP}" width="{w}" height="{FLOOR-TOP+7}" fill="url(#blech)"/>')
+    s.append(f'<rect x="{B0-7}" y="{FLOOR}" width="{R0+W+7-(B0-7)}" height="7" fill="#22272d"/>')
+    s.append(f'<rect x="80" y="{TOP}" width="{B0-7-80}" height="7" fill="url(#deck)"/>')
+    s.append(f'<rect x="{R0+W+7}" y="{TOP}" width="{584-R0-W-7}" height="7" fill="url(#deck)"/>')
+    s.append(f'<rect x="80" y="{TOP-3}" width="504" height="1.4" fill="#59626c" opacity=".7"/>')
+    for a, b in ((80, B0 - 7), (R0 + W + 7, 584)):
+        s.append(f'<rect x="{a}" y="{TOP-3}" width="{b-a}" height="3" fill="#7a838e"/><rect x="{a}" y="{TOP-3}" width="{b-a}" height=".8" fill="#b5bdc6"/>')
+    k = (408 - 226) / 110
+    for mm in range(0, 111, 10):
+        y = 226 + mm * k
+        L = 7 if mm % 50 == 0 else 4
+        s.append(f'<line x1="{B0-7-L}" y1="{y:.1f}" x2="{B0-7}" y2="{y:.1f}" stroke="#5b636e" stroke-width="1"/>')
+    s += heater_cold(150) + heater_cold(250) + laser_head()
+    return s
+
+
+def heater_hot():   # um cx = 40
+    cx = 40
+    return [f'<path d="M{cx-29} 88 h58 l-5 12 h-48 z" fill="url(#reflinnen)" opacity=".5"/>',
+            f'<ellipse cx="{cx}" cy="99.5" rx="34" ry="9" fill="url(#glut)"/>',
+            f'<path d="{coil(cx)}" stroke="#ffe3c4" stroke-width="1.1" fill="none"/>',
+            f'<rect x="{cx-25}" y="97.2" width="50" height="4.6" rx="2.3" fill="#ff7a45" opacity=".55" filter="url(#weich)"/>']
+
+
+def cone():         # um cx = 60, y 103 … 224
+    return [f'<path d="M34 103 L0 224 L120 224 L86 103 z" fill="url(#licht)"/>']
+
+
+def platform():     # 190 × 14: Platte + Spindelmutter
+    return ['<rect x="87" y="8" width="16" height="6" rx="1" fill="#5a636d"/>',
+            '<rect x="0" y="0" width="190" height="8" rx="1.5" fill="url(#platte)"/>']
+
+
+def coater():       # Wagen links oben bei (24, 0), Pulverebene bei y = 36
+    x, t = 24, 36
+    return ['<g filter="url(#schatten)">',
+            f'<rect x="{x}" y="{t-36}" width="52" height="24" rx="5" fill="url(#eloxalv)" stroke="#6f7883" stroke-width=".7"/>',
+            f'<rect x="{x+4}" y="{t-33}" width="44" height="2" rx="1" fill="#7d8792" opacity=".7"/>',
+            *[f'<circle cx="{wx}" cy="{t-8}" r="5" fill="#2a2f35" stroke="#8a94a0" stroke-width="1"/><circle cx="{wx}" cy="{t-8}" r="1.6" fill="#8a94a0"/>' for wx in (x + 12, x + 40)],
+            f'<path d="M{x+2} {t-14} h10 l-4 11 h-8 z" fill="#3a4148"/>',
+            f'<path d="M{x-1} {t-4} h9 l-1 4 h-9 z" fill="url(#klinge)"/>', '</g>']
+
+
+def wulst():        # Pulverwulst vor der Klinge, 26 × 16, unten = Pulverebene
+    return ['<path d="M0 16 q 10 0 15 -8 q 4 -6 10 -7 l 0 15 z" fill="url(#pulver)"/>']
+
+
+def spot():
+    return ['<circle cx="16" cy="16" r="16" fill="url(#spot)"/>']
+
+
+ASSETS = {   # Name: (viewBox x, y, w, h, Inhalt)
+    "kammer-hinten": (0, 0, 660, 440, back),
+    "kammer-vorne": (0, 0, 660, 440, front),
+    "kammer-glut": (0, 80, 80, 32, heater_hot),
+    "kammer-licht": (0, 103, 120, 121, cone),
+    "kammer-platte": (0, 0, 190, 14, platform),
+    "kammer-beschichter": (0, -6, 86, 46, coater),
+    "kammer-wulst": (0, 0, 26, 16, wulst),
+    "kammer-fleck": (0, 0, 32, 32, spot),
+}
+
+
+def grain_tile(path, n=64, seed=7):
+    """Pulverkorn als Kachel: dunkle Punkte mit geringer Deckkraft (Graustufe + Alpha)."""
+    rnd = random.Random(seed)
+    rows = []
+    for y in range(n):
+        row = bytearray([0])
+        for x in range(n):
+            a = int(max(0, rnd.gauss(0, 1)) * 34)
+            row += bytes([40, min(90, a)])
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 4, 0, 0, 0)) \
+        + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    open(path, "wb").write(png)
+
+
+def render():
+    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome:
+        sys.exit("google-chrome oder chromium nötig")
+    tmp = tempfile.mkdtemp()
+    for name, (vx, vy, vw, vh, fn) in ASSETS.items():
+        w, h = vw * 2, vh * 2
+        svg = f'<svg viewBox="{vx} {vy} {vw} {vh}" width="{w}" height="{h}" xmlns="http://www.w3.org/2000/svg">{DEFS}{"".join(fn())}</svg>'
+        html = os.path.join(tmp, name + ".html")
+        open(html, "w").write(f'<html><body style="margin:0;background:transparent">{svg}</body></html>')
+        subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
+                        "--default-background-color=00000000", f"--window-size={w},{h}",
+                        f"--screenshot={os.path.join(OUT, name + '.png')}", "file://" + html],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    grain_tile(os.path.join(OUT, "kammer-korn.png"))
+
+
+if __name__ == "__main__":
+    render()

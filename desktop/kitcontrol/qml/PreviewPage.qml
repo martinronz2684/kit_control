@@ -133,8 +133,8 @@ Item {
                     columns: 2; rowSpacing: 9; columnSpacing: 10
                     Stat { size: 18; label: win.t("Schichten"); value: vp.m.layers ? win.fnum(vp.m.layers, 0) : "–" }
                     Stat { size: 18; label: win.t("Bauhöhe"); value: vp.m.height_mm !== undefined ? win.fnum(vp.m.height_mm, 1) + win.t(" mm") : "–" }
-                    Stat { size: 18; label: win.t("Pulver laden"); value: vp.m.powder_mm !== undefined ? win.fnum(vp.m.powder_mm, 1) + win.t(" mm") : "–"; tint: win.cAcc }
-                    Stat { size: 18; label: win.t("Pulver einfüllen"); value: backend.powder.fill_l !== undefined ? win.fnum(backend.powder.fill_l, 2) + " l" : "–"; tint: win.cAcc }
+                    Stat { size: 18; label: win.t("Pulver laden"); value: vp.m.powder_mm !== undefined ? win.fnum(vp.m.powder_mm, 1) + win.t(" mm") : "–" }
+                    Stat { size: 18; label: win.t("Pulver einfüllen"); value: backend.powder.fill_l !== undefined ? win.fnum(backend.powder.fill_l, 2) + " l" : "–" }
                     Stat { size: 18; label: win.t("Pulvergewicht"); value: backend.powder.fill_g !== undefined ? win.fnum(backend.powder.fill_g, 0) + " g" : "–" }
                     Stat { size: 18; label: win.t("Teilegewicht"); value: backend.powder.parts_g !== undefined ? win.fnum(backend.powder.parts_g, 0) + " g" : "–" }
                     Stat { size: 18; label: win.t("Teilevolumen"); value: backend.powder.parts_cm3 !== undefined ? win.fnum(backend.powder.parts_cm3, 1) + " cm³" : "–" }
@@ -142,19 +142,17 @@ Item {
                         size: 18
                         label: win.t("Materialkosten")
                         value: backend.powder.parts_eur !== undefined ? win.fnum(backend.powder.parts_eur, 2) + " €" : win.t("kein Preis")
-                        tint: backend.powder.parts_eur !== undefined ? win.cAcc : win.cMut
+                        tint: backend.powder.parts_eur !== undefined ? win.cInk : win.cMut
                     }
                     Stat {
                         size: 18
                         label: win.t("Druckzeit")
                         value: backend.estimate.seconds !== undefined ? win.fmtTime(backend.estimate.seconds) : "–"
-                        tint: win.cAcc
                     }
                     Stat {
                         size: 18
                         label: win.t("Fertig ca.")
                         value: backend.estimate.seconds !== undefined ? Qt.formatTime(new Date(Date.now() + (backend.estimate.seconds + vp.heatS) * 1000), "hh:mm") + win.t(" Uhr") : "–"
-                        tint: win.cAcc
                     }
                     Stat { size: 18; label: win.t("Laserweg"); value: vp.m.est_scan_m !== undefined ? win.fnum(vp.m.est_scan_m, 0) + " m" : "–" }
                 }

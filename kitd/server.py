@@ -752,6 +752,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _bytes(self, body: bytes, ctype: str):
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     # -- Kopplung -------------------------------------------------------------
     def _local(self) -> bool:
         # KIT_LOOPBACK_TRUSTED=0 nur für Tests: dann gilt auch der Pi selbst als Gerät im Netz
@@ -849,6 +856,11 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if len(parts) == 6 and parts[4] == "layer":
                     return self._json(jobs.layer(parts[3], int(parts[5])))
+                if len(parts) == 5 and parts[4] == "xray.png":
+                    png = jobs.xray(parts[3])
+                    if png is None:
+                        return self._json({"error": "wird berechnet"}, HTTPStatus.NOT_FOUND)
+                    return self._bytes(png, "image/png")
             except (ValueError, KeyError) as e:
                 return self._json({"error": str(e)}, HTTPStatus.NOT_FOUND)
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)

@@ -93,6 +93,8 @@ def save(data: bytes, source: str, name: str = "", background: bool = False, on_
         _prune(d)
     if background:
         threading.Thread(target=_index_later, args=(job_id, data, on_indexed), daemon=True).start()
+    elif idx:
+        _xray_later(job_id, data, idx)
     return meta
 
 
@@ -102,6 +104,7 @@ def _index_later(job_id: str, data: bytes, on_indexed) -> None:
         with open(os.path.join(_dir(), job_id + ".idx"), "w") as f:
             json.dump({"offsets": idx["offsets"], "z_um": idx["z_um"]}, f)
         fields = {k: idx[k] for k in ("layers", "layer_mm", "height_mm", "vectors", "bbox")}
+        _xray_later(job_id, data, idx)
     except pjob.JobFormatError as e:
         fields = {"error": str(e)}
     except OSError:
@@ -112,6 +115,45 @@ def _index_later(job_id: str, data: bytes, on_indexed) -> None:
             on_indexed(get(job_id))
     except ValueError:
         pass
+
+
+_xray_busy: set = set()
+
+
+def _xray_later(job_id: str, data: bytes | None = None, idx: dict | None = None) -> None:
+    """Röntgenbild (Seitenansicht für die Kammergrafik) im Hintergrund berechnen und neben den Job legen."""
+    with _lock:
+        if job_id in _xray_busy:
+            return
+        _xray_busy.add(job_id)
+
+    def run():
+        try:
+            raw = data if data is not None else globals()["data"](job_id)
+            ix = idx or pjob.index(raw)
+            png, _h = pjob.xray(raw, ix)
+            path = os.path.join(_dir(), job_id + ".xray.png")
+            with open(path + ".tmp", "wb") as f:
+                f.write(png)
+            os.replace(path + ".tmp", path)
+        except (OSError, ValueError):
+            pass
+        finally:
+            with _lock:
+                _xray_busy.discard(job_id)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def xray(job_id: str) -> bytes | None:
+    """PNG des Röntgenbilds; fehlt es noch (ältere Jobs), wird es angestoßen und None geliefert."""
+    job_id = _safe(job_id)
+    try:
+        with open(os.path.join(_dir(), job_id + ".xray.png"), "rb") as f:
+            return f.read()
+    except OSError:
+        if os.path.exists(os.path.join(_dir(), job_id + ".bin")):
+            _xray_later(job_id)
+        return None
 
 
 def _prune(d: str) -> None:
@@ -131,7 +173,7 @@ def _metas(d: str):
 
 
 def _remove(d: str, job_id: str) -> None:
-    for ext in (".bin", ".json", ".idx"):
+    for ext in (".bin", ".json", ".idx", ".xray.png"):
         try:
             os.remove(os.path.join(d, job_id + ext))
         except OSError:

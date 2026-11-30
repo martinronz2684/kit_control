@@ -265,14 +265,14 @@ Popup {
                                                 text: String(Math.round(modelData.dpi))
                                                 onUserChanged: backend.lcSet(index, { dpi: text })
                                                 Text { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
-                                                    text: "dpi"; color: modelData.dpi_known ? win.cMut : win.cHeat; font.pixelSize: 11 }
+                                                    text: "dpi"; color: modelData.dpi_known ? win.cMut : win.cWarnInk; font.pixelSize: 11 }
                                             }
                                             KButton { text: "✕"; kind: "ghost"; implicitHeight: 28; leftPadding: 8; rightPadding: 8; onClicked: backend.lcRemove(index) }
                                         }
                                         Text {
                                             Layout.fillWidth: true; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                                             font.pixelSize: 11
-                                            color: modelData.error ? win.cErrInk : (modelData.result ? win.cOk : (modelData.dpi_known ? win.cMut : win.cHeat))
+                                            color: modelData.error ? win.cErrInk : (modelData.result ? win.cOk : (modelData.dpi_known ? win.cMut : win.cWarnInk))
                                             text: modelData.error ? modelData.error
                                                 : modelData.result ? win.t("✓ ") + modelData.result.samples + win.t(" Messstellen · Rest ") + win.fnum(modelData.result.rms_um, 1) + " µm"
                                                 : modelData.dpi_known ? win.t("Lage prüfen: Laser-X nach rechts")
@@ -362,7 +362,7 @@ Popup {
                                 ValRow { name: win.t("Verzerrung bis"); value: win.fnum(lp.res.nonlinear_max_um, 0) + " µm" }
                                 ValRow { name: win.t("Verdrehung (nur Info)"); value: lp.deg(lp.res.rotation_deg); tint: win.cMut }
                                 ValRow { name: win.t("Restabweichung"); value: win.fnum(lp.res.rms_um, 1) + " µm"
-                                         tint: lp.res.rms_um > 25 ? win.cHeat : win.cOk }
+                                         tint: lp.res.rms_um > 25 ? win.cWarnInk : win.cOk }
                                 ValRow { visible: !!lp.res.spread; name: win.t("Unterschied der Scans (Winkel)"); value: lp.res.spread ? win.fnum(lp.res.spread.skew_deg, 3) + "°" : ""; tint: win.cMut }
                                 Body {
                                     visible: lp.res.scans === 1

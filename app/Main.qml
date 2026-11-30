@@ -10,16 +10,21 @@ Window {
     visibility: Window.FullScreen
     width: 800
     height: 450
-    color: "#0a0a0c"
+    color: "#0e1013"
     title: "Kit Control"
 
     // ---------- Farben ----------
-    readonly property color cBg: "#0c0e11"
-    readonly property color cInk: "#eef1f5"
-    readonly property color cMut: "#8b9099"
+    // Designsystem (gleich für Kit, PC, Handy): jede Farbe hat genau eine Bedeutung
+    readonly property color cBg: "#0e1013"          // Graphit
+    readonly property color cPanel: "#161a1f"       // Fläche
+    readonly property color cPanel2: "#1e232a"      // Fläche erhöht: Nebenknöpfe, Felder
+    readonly property color cEdge: "#2a3038"        // Kante
+    readonly property color cInk: "#ece9e2"         // Pulverweiß
+    readonly property color cMut: "#9aa1ab"
+    readonly property color cWarn: "#ffd59a"
     readonly property color cBlue: "#2fa6cc"
     readonly property color cBlue2: "#1b809f"
-    readonly property color cHeat: "#ff8a5c"
+    readonly property color cHeat: "#ff7a45"       // nur Heizen
     readonly property color cRed: "#e5484d"
     readonly property color cOk: "#2fd38a"
     readonly property color cLine: "#14ffffff"
@@ -120,6 +125,32 @@ Window {
         else if (lastPage === "move" && page !== "move" && st.connected && st.state === 4)
             send({ cmd: "powder_prep_off" })
         lastPage = page
+    }
+    // Zustand für die Zustandsleiste: Wort, Farbe, Zusatz
+    function zustand() {
+        var s = st, j = job, nm = j ? j.name : (s.current_job ? s.current_job.name : "")
+        if (!s.connected) return { word: "Getrennt", col: cRed, sub: s.message || "Kein Kit verbunden" }
+        if (s.transfer && s.transfer.waiting) return { word: "Job wartet", col: cHeat, sub: "Der Kit heizt vor, danach startet der Job" }
+        var e = s.errors || []
+        switch (s.state) {
+        case 2: return { word: "Fehler", col: cRed, sub: e.length ? e[0].title : "Details unter System" }
+        case 3: return { word: "Kalibrierung", col: cInk, sub: "Kalibriermodus des Kits" }
+        case 4: return { word: "Pulvervorbereitung", col: cInk, sub: "Platten fahren und beschichten möglich" }
+        case 5: return { word: "Heizt vor", col: cHeat, sub: "Pulverbett " + Api.de(s.surface, 0) + " von " + Api.de(s.target_surface_warmup, 0) + " °C" }
+        case 6: return { word: "Heizt auf", col: cHeat, sub: nm + (s.countdown_on && s.countdown_s > 0 ? ", noch " + dur(s.countdown_s) : "") }
+        case 7: return { word: "Bereitet vor", col: cHeat, sub: (nm ? nm + ", " : "") + "erste Pulverschichten" }
+        case 8: return { word: "Druckt", col: cBlue, sub: nm + (j ? ", " + Api.de(j.layer_mm, 2) + " mm Schicht" : "") }
+        case 9: return { word: "Kühlt ab", col: cMut, sub: nm ? nm + " ist fertig belichtet" : "Druck beendet" }
+        case 10: return { word: "Tür offen", col: cWarn, sub: "Zum Drucken die Tür schließen" }
+        case 11: return { word: "Standby", col: cMut, sub: "" }
+        case 200: return { word: "Wartet auf SD-Karte", col: cWarn, sub: "SD-Karte in den Kit stecken" }
+        }
+        return { word: "Bereit", col: cInk, sub: s.demo ? "Demo-Kit, simuliert" : (s.central ? "Central verbunden" : "Bereit für einen Job") }
+    }
+    // Temperatur: pulverweiß im Sollbereich, orange nur solange der Kit noch aufheizt
+    function tcol(v, goal) {
+        var heats = [4, 5, 6, 7, 8].indexOf(st.state) >= 0
+        return heats && goal > 0 && v < goal - 3 ? cHeat : cInk
     }
     function depth(k) { return Math.max(0, Math.min(110, win.anchor[k] + win.moved[k] + win.off(k) - win.zero[k])) }
     property int lastLayer: -1
@@ -269,11 +300,11 @@ Window {
 
     // ---------- Bausteine ----------
     component Panel: Rectangle {
-        radius: 20
-        color: "#151518"
+        radius: 14
+        color: win.cPanel
     }
     component Lbl: Text {
-        color: win.cMut; font.family: win.fontName; font.pixelSize: 12; font.weight: Font.Medium
+        color: win.cMut; font.family: win.fontName; font.pixelSize: 13; font.weight: Font.Medium
         elide: Text.ElideRight
     }
     component Val: Text {
@@ -285,25 +316,24 @@ Window {
         property string text: ""
         property string kind: "normal"     // normal | pri | acc (Petrol) | red | hot (Heizen)
         property bool ok: true
-        property int size: 14
+        property int size: 15
         signal clicked()
-        height: 52; radius: Math.min(height / 2, 22)
+        height: 52; radius: 10
+        border.width: kind === "red" ? 1.5 : 0; border.color: "#6a2a2e"
         opacity: ok ? 1 : 0.35
         scale: ma.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        // Hauptaktion weiß mit dunkler Schrift, Warnaktionen nur farbig getönt
-        color: kind === "pri" ? (ma.pressed ? "#d4d6db" : "#f2f3f5")
-             : kind === "red" ? (ma.pressed ? "#4de5484d" : "#29e5484d")
-             : kind === "hot" ? (ma.pressed ? "#4dff7a45" : "#29ff7a45")
-             : kind === "acc" ? (ma.pressed ? "#166d88" : win.cBlue2)
-             : (ma.pressed ? "#2c2c31" : "#1d1d21")
+        // Hauptaktion blau, Abbruch nur rot umrandet, alles andere Nebenknopf ("hot" ist ein normaler Nebenknopf)
+        color: kind === "pri" || kind === "acc" ? (ma.pressed ? "#2690b3" : win.cBlue)
+             : kind === "red" ? (ma.pressed ? "#33e5484d" : "transparent")
+             : (ma.pressed ? "#2a3038" : win.cPanel2)
         Behavior on color { ColorAnimation { duration: 120 } }
         Text {
             anchors.centerIn: parent; width: parent.width - 16
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             text: kb.text
-            color: kb.kind === "pri" ? "#0a0a0c" : kb.kind === "red" ? "#ff6b70" : kb.kind === "hot" ? "#ff9b70" : kb.kind === "acc" ? "#ffffff" : "#eef1f5"
-            font.family: win.fontName; font.pixelSize: kb.size; font.weight: Font.Medium; font.letterSpacing: -0.2
+            color: kb.kind === "pri" || kb.kind === "acc" ? "#061419" : kb.kind === "red" ? "#ff6b70" : win.cInk
+            font.family: win.fontName; font.pixelSize: kb.size; font.weight: Font.DemiBold; font.letterSpacing: -0.2
         }
         MouseArea { id: ma; anchors.fill: parent; enabled: kb.ok; onClicked: kb.clicked() }
     }
@@ -312,16 +342,16 @@ Window {
         property var items: []        // [[label, value], …]
         property var value
         signal picked(var v)
-        height: 44; radius: 22; color: "#1e1e22"
+        height: 44; radius: 10; color: win.cPanel2
         Row {
             anchors.fill: parent; anchors.margins: 4; spacing: 4
             Repeater {
                 model: sg.items
                 Rectangle {
-                    width: (sg.width - 8 - 4 * (sg.items.length - 1)) / sg.items.length; height: parent.height; radius: 18
-                    color: sg.value === modelData[1] ? "#3a3a42" : "transparent"
+                    width: (sg.width - 8 - 4 * (sg.items.length - 1)) / sg.items.length; height: parent.height; radius: 7
+                    color: sg.value === modelData[1] ? "#343b45" : "transparent"
                     Behavior on color { ColorAnimation { duration: 150 } }
-                    Text { anchors.centerIn: parent; text: modelData[0]; color: sg.value === modelData[1] ? "white" : win.cMut; font.family: win.fontName; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    Text { anchors.centerIn: parent; text: modelData[0]; color: sg.value === modelData[1] ? win.cInk : win.cMut; font.family: win.fontName; font.pixelSize: 14; font.weight: Font.DemiBold }
                     MouseArea { anchors.fill: parent; onClicked: sg.picked(modelData[1]) }
                 }
             }
@@ -334,14 +364,14 @@ Window {
         property string icon
         property bool hot: false
         readonly property bool active: key === "sys" ? ["sys", "cal", "params", "devices", "laser"].indexOf(win.page) >= 0 : win.page === key
-        width: 56; height: 54; radius: 16
-        color: nb.active ? "#24242a" : "transparent"
+        width: 62; height: 56; radius: 10
+        color: nb.active ? win.cPanel2 : "transparent"
         Behavior on color { ColorAnimation { duration: 150 } }
         Rectangle { visible: nb.active; width: 3; height: 18; radius: 2; x: -6; anchors.verticalCenter: parent.verticalCenter; color: nb.hot ? win.cHeat : win.cBlue }
         Column {
             anchors.centerIn: parent; spacing: 4
-            Image { anchors.horizontalCenter: parent.horizontalCenter; source: "assets/i-" + nb.icon + ".png"; width: 22; height: 22; smooth: true; mipmap: true; opacity: nb.active ? 1 : 0.45 }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: nb.label; color: nb.active ? "white" : win.cMut; font.family: win.fontName; font.pixelSize: 9; font.weight: Font.Medium }
+            Image { anchors.horizontalCenter: parent.horizontalCenter; source: "assets/i-" + nb.icon + ".png"; width: 24; height: 24; smooth: true; mipmap: true; opacity: nb.active ? 1 : 0.45 }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: nb.label; color: nb.active ? win.cInk : win.cMut; font.family: win.fontName; font.pixelSize: 12; font.weight: Font.Medium }
         }
         MouseArea { anchors.fill: parent; onClicked: win.page = nb.key }
     }
@@ -352,7 +382,7 @@ Window {
         property int layerNo: 0
         property var ld: null
         property string hint: "Kein Job"
-        radius: 14; color: "#0e0f11"; border.color: "#2a2d33"; border.width: 1
+        radius: 10; color: "#101317"; border.color: win.cEdge; border.width: 1
         function load() {
             if (!job || !job.layers || layerNo < 1) { ld = null; cv.requestPaint(); return }
             var want = job.id + "/" + layerNo
@@ -414,14 +444,14 @@ Window {
         id: ch
         property string text
         property color dot: "transparent"
-        property color tint: "#18181c"
+        property color tint: win.cPanel2
         signal clicked()
         height: 28; radius: 14; color: tint
         width: Math.min(260, row.implicitWidth + 22)
         Row {
             id: row; anchors.centerIn: parent; spacing: 6
             Rectangle { visible: ch.dot !== "transparent"; width: 7; height: 7; radius: 4; color: ch.dot; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: ch.text; color: win.cInk; font.family: win.fontName; font.pixelSize: 12; font.weight: Font.Medium; elide: Text.ElideRight; width: Math.min(implicitWidth, 220) }
+            Text { text: ch.text; color: win.cInk; font.family: win.fontName; font.pixelSize: 13; font.weight: Font.Medium; elide: Text.ElideRight; width: Math.min(implicitWidth, 220) }
         }
         MouseArea { anchors.fill: parent; onClicked: ch.clicked() }
     }
@@ -434,7 +464,7 @@ Window {
         rotation: win.portrait ? win.rot : 0
         scale: win.portrait ? Math.min(win.width / 450, win.height / 800) : Math.min(win.width / 800, win.height / 450)
 
-        Rectangle { anchors.fill: parent; color: "#0a0a0c" }
+        Rectangle { anchors.fill: parent; color: win.cBg }
 
         // Navigation
         Item {
@@ -445,7 +475,7 @@ Window {
                 Image { source: "../branding/mark.png"; width: 40; height: 40; fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true; anchors.horizontalCenter: parent.horizontalCenter }
                 Item { width: 1; height: 2 }
                 NavBtn { key: "print"; label: "Druck"; icon: "print" }
-                NavBtn { key: "move"; label: "Bewegung"; icon: "move" }
+                NavBtn { key: "move"; label: "Bewegen"; icon: "move" }
                 NavBtn { key: "heat"; label: "Heizung"; icon: "heat"; hot: true }
                 NavBtn { key: "jobs"; label: "Jobs"; icon: "jobs" }
             }
@@ -456,41 +486,67 @@ Window {
             id: main
             x: 80; y: 8; width: parent.width - 88; height: parent.height - 16
 
-            // Kopfzeile
-            Item {
+            // Zustandsleiste: auf jeder Seite der Zustand des Kits, groß und in seiner Farbe – das einzige laute Element
+            Rectangle {
                 id: head
-                width: parent.width; height: 34
-                // Unterseiten von System: Zurück-Pfeil
+                width: parent.width; height: 46; radius: 12; color: win.cPanel
+                readonly property var zs: win.zustand()
+                readonly property bool sub: ["cal", "params", "devices", "laser"].indexOf(win.page) >= 0
+                // Unterseiten von System: Zurück und Titel, der Zustand rückt nach rechts
                 Rectangle {
                     id: backBtn
-                    visible: ["cal", "params", "devices", "laser"].indexOf(win.page) >= 0
-                    width: visible ? 34 : 0; height: 34; radius: 17; color: backMa.pressed ? "#2c2c31" : "#1d1d21"
+                    visible: head.sub
+                    x: 6; anchors.verticalCenter: parent.verticalCenter
+                    width: 36; height: 34; radius: 9; color: backMa.pressed ? "#2a3038" : win.cPanel2
                     Text { anchors.centerIn: parent; text: "‹"; color: win.cInk; font.family: win.fontName; font.pixelSize: 24; anchors.verticalCenterOffset: -2 }
                     MouseArea { id: backMa; anchors.fill: parent; onClicked: win.page = "sys" }
                 }
                 Text {
-                    anchors.verticalCenter: parent.verticalCenter; x: backBtn.width + (backBtn.visible ? 10 : 4)
-                    width: Math.max(0, chips.x - x - 12); elide: Text.ElideRight
-                    text: ({ print: "Druck", move: "Bewegung", heat: "Heizung", jobs: "Jobs", cal: "Kalibrieren", params: "Parameter", sys: "System",
-                             devices: "Gekoppelte Geräte", laser: "Laserkorrektur" })[win.page]
-                    color: win.cInk; font.family: win.fontName; font.pixelSize: 22; font.weight: Font.Medium; font.letterSpacing: -0.6
+                    visible: head.sub
+                    x: 52; anchors.verticalCenter: parent.verticalCenter
+                    text: ({ cal: "Kalibrieren", params: "Parameter", devices: "Gekoppelte Geräte", laser: "Laserkorrektur" })[win.page] || ""
+                    color: win.cInk; font.family: win.fontName; font.pixelSize: 20; font.weight: Font.DemiBold; font.letterSpacing: -0.4
                 }
                 Row {
-                    id: chips
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                    Chip {
-                        readonly property var e: win.st.errors || []
-                        readonly property var w: win.st.warnings || []
-                        visible: false          // Meldungen des Kits nur unter System – keine Fehler, nichts oben anzeigen
-                        // Meldungen des Kits sind Hinweise: er druckt weiter (Central zeigt nur „Errors or warnings present“)
-                        tint: "#24ff6a3d"
-                        text: "Hinweis: " + (e.length ? e[0].title : (w.length ? w[0].title : "")) + (e.length + w.length > 1 ? " +" + (e.length + w.length - 1) : "")
-                        onClicked: win.page = "sys"
+                    visible: !head.sub
+                    x: 16; anchors.verticalCenter: parent.verticalCenter; spacing: 14
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: head.zs.word; color: head.zs.col
+                        font.family: win.fontName; font.pixelSize: 22; font.weight: Font.DemiBold; font.letterSpacing: -0.4 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: head.zs.sub; color: win.cMut
+                        width: Math.min(implicitWidth, head.width - 300); elide: Text.ElideRight
+                        font.family: win.fontName; font.pixelSize: 14 }
+                }
+                Row {
+                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 12
+                    // auf Unterseiten der Zustand klein
+                    Row {
+                        visible: head.sub; spacing: 6; anchors.verticalCenter: parent.verticalCenter
+                        Rectangle { width: 8; height: 8; radius: 4; color: head.zs.col; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: head.zs.word; color: win.cInk; font.family: win.fontName; font.pixelSize: 14; font.weight: Font.Medium }
                     }
-                    Chip { text: "WLAN · " + (win.wifi.available === false ? "aus" : (win.wifi.current || "nicht verbunden")); onClicked: wifiOvl.open() }
-                    Chip {
-                        dot: win.st.connected ? win.cOk : win.cRed
-                        text: win.st.connected ? (win.st.model || "Kit") + " · FW " + win.st.firmware + (win.st.demo ? " · Demo" : "") + (win.st.central ? " · Central" : "") : "getrennt"
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !head.sub && text !== ""
+                        text: win.st.printing && win.st.state >= 7 && win.st.percent !== undefined ? win.st.percent + " %"
+                              : win.st.printing && win.st.countdown_on && win.st.countdown_s > 0 ? win.dur(win.st.countdown_s) : ""
+                        color: win.cInk; font.family: win.fontName; font.pixelSize: 22; font.weight: Font.Light
+                    }
+                    // WLAN: Symbol statt Text, tippen öffnet die Netzwahl
+                    Rectangle {
+                        width: 34; height: 30; radius: 8; color: wifiMa.pressed ? win.cPanel2 : "transparent"; anchors.verticalCenter: parent.verticalCenter
+                        Image { anchors.centerIn: parent; source: "assets/i-wifi.png"; width: 20; height: 20; smooth: true; mipmap: true
+                            opacity: win.wifi.available !== false && win.wifi.current ? 0.9 : 0.3 }
+                        MouseArea { id: wifiMa; anchors.fill: parent; onClicked: wifiOvl.open() }
+                    }
+                }
+                // Fortschritt als Linie über die ganze Breite
+                Rectangle {
+                    visible: win.st.printing === true
+                    x: 12; width: parent.width - 24; height: 3; radius: 1.5; anchors.bottom: parent.bottom; color: win.cEdge
+                    Rectangle {
+                        height: parent.height; radius: 1.5; color: win.cBlue
+                        width: parent.width * (win.st.percent > 0 ? win.st.percent / 100 : 0)
+                        Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -499,106 +555,92 @@ Window {
             Item {
                 opacity: win.page === "print" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
 
                 Panel {
                     id: chamberPanel
-                    width: parent.width * 0.575; height: parent.height
+                    width: parent.width - 262; height: parent.height
                     clip: true
+                    property bool showLayer: false
                     Column {
-                        x: 14; y: 10; z: 2
-                        Lbl { text: "Schicht" }
-                        Text { text: win.st.printing ? win.st.layer : "—"; color: win.cInk; font.family: win.fontName; font.pixelSize: 44; font.weight: Font.Light; font.letterSpacing: -1.6 }
-                    }
-                    Column {
-                        anchors.right: parent.right; anchors.rightMargin: 14; y: 12; z: 2
-                        Text { anchors.right: parent.right; text: !win.st.printing ? ""
-                              : win.st.percent !== undefined && win.st.state >= 7 ? win.st.percent + " %"
-                              : win.st.countdown_on && win.st.countdown_s > 0 ? win.dur(win.st.countdown_s)   // wie Central „heating up 1h 45min“
-                              : ""; color: "#5cc3e3"; font.family: win.fontName; font.pixelSize: 26; font.weight: Font.DemiBold }
-                        Lbl { anchors.right: parent.right; text: win.st.transfer && win.st.transfer.waiting ? "Heizt vor – Job wartet"
-                              : win.st.state_name ? win.st.state_name : (win.st.printing ? "Druck läuft" : "Bereit") }
+                        anchors.right: parent.right; anchors.rightMargin: 16; y: 10; z: 3
+                        Lbl { anchors.right: parent.right; text: "Schicht" }
+                        Row {
+                            anchors.right: parent.right; spacing: 6
+                            Text { id: layerNum; text: win.st.printing && win.st.layer > 0 ? win.st.layer : "—"; color: win.cInk; font.family: win.fontName; font.pixelSize: 36; font.weight: Font.Light; font.letterSpacing: -1 }
+                            Text { visible: !!(win.job && win.st.printing); anchors.baseline: layerNum.baseline
+                                text: win.job ? "von " + win.job.layers : ""; color: win.cMut; font.family: win.fontName; font.pixelSize: 15 }
+                        }
                     }
                     Chamber {
                         id: chamber
+                        visible: !chamberPanel.showLayer
                         printing: win.st.state === 8                            // Laser/Beschichter erst, wenn Schichten gedruckt werden
                         heating: [4, 5, 6, 7, 8].indexOf(win.st.state) >= 0     // nur wenn der Kit wirklich heizt
                         buildDepth: win.depth("print"); resDepth: win.depth("reservoir")
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 18
+                        buildText: Api.de(Math.abs(win.rel("print"))) + " mm"; resText: Api.de(Math.abs(win.rel("reservoir"))) + " mm"
+                        xray: win.job ? Api.BASE + "/api/jobs/" + win.job.id + "/xray.png" : ""
+                        printedMm: win.job && win.st.state >= 8 ? (win.st.state === 9 ? 999 : (win.st.layer || 0) * win.job.layer_mm) : 0
+                        width: 540; anchors.bottom: parent.bottom; anchors.bottomMargin: 6
                         anchors.horizontalCenter: parent.horizontalCenter
+                        scale: Math.min((parent.width - 8) / 540, (parent.height - 12) / height)
                     }
-                    Rectangle {
-                        x: 14; width: parent.width - 28; height: 5; radius: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; color: "#14ffffff"
-                        Rectangle {
-                            id: bar
-                            height: parent.height; radius: 3; clip: true
-                            width: parent.width * (win.st.printing && win.st.percent > 0 ? win.st.percent / 100 : 0)
-                            Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
-                            color: win.cBlue
-                            Image {
-                                source: "assets/glow-white.png"; width: 80; height: 30; y: -12; opacity: 0.5
-                                NumberAnimation on x { from: -80; to: bar.width; duration: 2200; loops: Animation.Infinite; running: win.st.printing === true }
-                            }
-                        }
+                    // Tippen auf die Kammer: Draufsicht der aktuellen Schicht
+                    LayerView {
+                        id: curLayer
+                        visible: chamberPanel.showLayer
+                        x: 12; y: 12; width: parent.height - 24; height: width
+                        job: win.job
+                        layerNo: win.job ? (win.st.printing ? Math.max(1, Math.min(win.job.layers, win.st.layer || 1)) : win.job.layers) : 0
+                        hint: "Schichtvorschau erscheint, sobald ein Job über den Pi läuft"
                     }
+                    MouseArea { anchors.fill: parent; z: 2; onClicked: chamberPanel.showLayer = !chamberPanel.showLayer && !!win.job }
                 }
 
                 Column {
-                    x: chamberPanel.width + 8; width: parent.width - chamberPanel.width - 8; height: parent.height; spacing: 8
-                    Row {
-                        spacing: 8; width: parent.width
+                    x: chamberPanel.width + 10; width: 252; height: parent.height; spacing: 10
+                    Repeater {
+                        model: [["Pulverbett", "surface"], ["Kammer", "chamber"]]
                         Panel {
-                            width: (parent.width - 8) / 2; height: 84
-                            Column { x: 12; y: 10; spacing: 1
-                                Lbl { text: "Pulverbett" }
-                                Val { text: Api.de(win.st.surface) + "°"; color: win.cHeat }
-                                Lbl { text: "Soll " + Api.de(win.st.printing ? win.st.target_surface_print : win.st.target_surface_warmup) + " °C" } }
-                        }
-                        Panel {
-                            width: (parent.width - 8) / 2; height: 84
-                            Column { x: 12; y: 10; spacing: 1
-                                Lbl { text: "Kammer" }
-                                Val { text: Api.de(win.st.chamber) + "°" }
-                                Lbl { text: "Soll " + Api.de(win.st.printing ? win.st.target_chamber_print : win.st.target_chamber_warmup) + " °C" } }
+                            width: parent.width; height: 78
+                            readonly property real v: win.st[modelData[1]]
+                            readonly property real goal: win.st.printing ? win.st["target_" + modelData[1] + "_print"] : win.st["target_" + modelData[1] + "_warmup"]
+                            Lbl { x: 14; y: 10; text: modelData[0] }
+                            Text { x: 14; y: 28; text: Api.de(parent.v) + "°"; color: win.tcol(parent.v, parent.goal)
+                                font.family: win.fontName; font.pixelSize: 34; font.weight: Font.Light; font.letterSpacing: -1 }
+                            Lbl { anchors.right: parent.right; anchors.rightMargin: 14; y: 44; text: "Soll " + Api.de(parent.goal, 0) }
                         }
                     }
-                    Panel {
-                        width: parent.width; height: parent.height - 84 - 52 - 52 - 24
-                        LayerView {
-                            id: curLayer
-                            x: 10; y: 15; width: parent.height - 30; height: width
-                            job: win.job
-                            layerNo: win.job ? (win.st.printing ? Math.max(1, Math.min(win.job.layers, win.st.layer || 1)) : win.job.layers) : 0
-                            hint: "Schichtvorschau erscheint, sobald ein Job über den Pi läuft"
+                    Row {
+                        visible: win.st.printing === true
+                        spacing: 10; width: parent.width
+                        Panel {
+                            width: (parent.width - 10) / 2; height: 60
+                            Lbl { x: 14; y: 9; text: "Läuft seit" }
+                            Text { x: 14; y: 28; text: Api.hms(win.st.elapsed_s); color: win.cInk; font.family: win.fontName; font.pixelSize: 19; font.weight: Font.Medium }
                         }
-                        Column {
-                            x: curLayer.width + 22; y: 10; width: parent.width - curLayer.width - 32; spacing: 2
-                            Lbl { text: "Aktuelle Schicht" }
-                            Text { text: win.st.printing && win.st.layer > 0 ? win.st.layer : "—"; color: win.cInk; font.family: win.fontName; font.pixelSize: 26; font.weight: Font.Light }
-                            Lbl { text: win.job && win.st.printing ? "von " + win.job.layers + " · Z " + Api.de(win.st.layer * win.job.layer_mm) + " mm" : " " ; font.pixelSize: 11 }
-                            Item { width: 1; height: 6 }
-                            Lbl { text: "Verstrichen" }
-                            Text { text: win.st.printing ? Api.hms(win.st.elapsed_s) : "—"; color: win.cInk; font.family: win.fontName; font.pixelSize: 16 }
-                            Item { width: 1; height: 4 }
-                            Lbl { text: "Fertig ca." }
-                            Text { color: win.cInk; font.family: win.fontName; font.pixelSize: 16
+                        Panel {
+                            width: (parent.width - 10) / 2; height: 60
+                            Lbl { x: 14; y: 9; text: "Fertig ca." }
+                            Text { x: 14; y: 28; color: win.cInk; font.family: win.fontName; font.pixelSize: 19; font.weight: Font.Medium
                                 text: {
-                                    if (!win.st.printing || !(win.st.percent > 0)) return "—"
+                                    if (!(win.st.percent > 0)) return "—"
                                     var d = new Date(Date.now() + win.st.elapsed_s * (100 - win.st.percent) / win.st.percent * 1000)
-                                    return d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2) + " Uhr"
+                                    return d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2)
                                 } }
                         }
                     }
+                    Item { width: 1; height: parent.height - 78 * 2 - (win.st.printing ? 60 + 10 : 0) - 50 - 44 - 10 * (win.st.printing ? 5 : 4) }
                     // Knöpfe je nach Lage: kein Druck -> Jobs/Vorheizen, Job wartet -> Start abbrechen,
                     // Druck heizt auf -> Aufheizen überspringen (wie Centrals „Skip Heat Up“), Druck läuft -> Abkühlen
                     KButton {
-                        width: parent.width
+                        width: parent.width; height: 50
                         readonly property bool waiting: !!(win.st.transfer && win.st.transfer.waiting)
                         kind: !win.st.printing && !waiting ? "pri" : ""
                         text: waiting ? "Start abbrechen (Vorheizen aus)"
-                              : win.st.state === 6 ? "Aufheizen überspringen"
-                              : win.st.state === 7 ? "Sintern sofort starten"
-                              : win.st.printing ? "Sintern stoppen & abkühlen" : "Job auswählen"
+                              : win.st.state === 6 ? "Aufheizen überspringen …"
+                              : win.st.state === 7 ? "Sintern sofort starten …"
+                              : win.st.printing ? "Sintern beenden & abkühlen …" : "Job auswählen"
                         onClicked: {
                             if (waiting) win.send({ cmd: "job_cancel" })
                             else if (win.st.state === 6)     // wie Centrals „Skip Heat Up“
@@ -608,14 +650,14 @@ Window {
                                 win.ask("Sintern sofort starten?", "Der Kit beendet das Vorbereiten des Pulvers und beginnt sofort mit der ersten Schicht.",
                                         function () { win.send({ cmd: "force_sinter" }) })
                             else if (win.st.printing)
-                                win.ask("Sintern stoppen?", "Der Kit hört auf zu belichten und kühlt ab.", function () { win.send({ cmd: "stop_sintering" }) })
+                                win.ask("Sintern beenden?", "Der Kit hört auf zu belichten und kühlt ab.", function () { win.send({ cmd: "stop_sintering" }) })
                             else win.page = "jobs"
                         }
                     }
                     KButton {
-                        width: parent.width
+                        width: parent.width; height: 44; size: 14
                         kind: win.st.printing ? "red" : ""
-                        text: win.st.printing ? "Druck abbrechen" : (win.st.state === 5 ? "Vorheizen aus" : "Vorheizen")
+                        text: win.st.printing ? "Druck abbrechen …" : (win.st.state === 5 ? "Vorheizen aus" : "Vorheizen")
                         onClicked: {
                             if (win.st.printing)
                                 win.ask("Druck abbrechen?", "Der laufende Druck wird beendet und lässt sich nicht fortsetzen.", function () { win.send({ cmd: "abort_print" }) })
@@ -631,7 +673,7 @@ Window {
                 id: movePage
                 opacity: win.page === "move" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 readonly property real leftW: width - 268
                 property bool coating: false
 
@@ -657,42 +699,40 @@ Window {
                                 color: win.cInk; font.family: win.fontName; font.pixelSize: 40; font.weight: Font.Light; font.letterSpacing: -1.4 }
                             Text { y: 21; text: "mm"; color: win.cMut; font.family: win.fontName; font.pixelSize: 16 }
                         }
-                        Lbl { x: 14; y: 78; text: win.st.printing ? "Während des Drucks gesperrt" : (win.zeroed[ax.key] ? "seit Nullpunkt" : "seit Start"); font.pixelSize: 11 }
+                        Lbl { x: 14; y: 78; text: win.st.printing ? "Während des Drucks gesperrt" : (win.zeroed[ax.key] ? "seit Nullpunkt" : "seit Start"); font.pixelSize: 12 }
 
-                        // Schacht: dünnes Blech, Pulver mit Korn, massive Platte
+                        // Schacht wie in der Kammergrafik: Stahlblech, Spindel, hellgraues Pulver mit Korn, Platte
                         Item {
                             id: well
-                            x: 22; y: 108; width: parent.width - 22 - 14 - 76 - 18; height: parent.height - 108 - 16
-                            readonly property real plateY: 4 + ax.depth / 110 * (height - 14)
-                            Rectangle { x: -8; y: 0; width: 8; height: 1.5; color: "#c9ced6" }                 // Deck links
-                            Rectangle { x: well.width; y: 0; width: 8; height: 1.5; color: "#c9ced6" }         // Deck rechts
-                            Item {
-                                x: 1.5; y: 1.5; width: parent.width - 3; height: parent.height - 3; clip: true
-                                Image { width: parent.width; height: well.plateY; source: "assets/powder.png"; fillMode: Image.Tile; smooth: false
-                                    Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } } }
-                                Rectangle {
-                                    visible: ax.key === "print"
-                                    x: parent.width * 0.18; width: parent.width * 0.3; height: Math.min(40, well.plateY * 0.5); radius: 4
-                                    y: well.plateY - height - 6
-                                    color: "#292fa6cc"; border.color: "#5cc3e3"; border.width: 1.2
-                                    Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                                }
-                                Rectangle {
-                                    visible: ax.key === "print"
-                                    x: parent.width * 0.56; width: parent.width * 0.3; height: Math.min(24, well.plateY * 0.35); radius: 4
-                                    y: well.plateY - height - 6
-                                    color: "#292fa6cc"; border.color: "#5cc3e3"; border.width: 1.2
-                                    Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                                }
-                                Rectangle {
-                                    y: well.plateY; width: parent.width; height: 10; radius: 1.5
-                                    color: "#b4bac2"; border.color: "#c9ced6"; border.width: 1
-                                    Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                                }
+                            x: 26; y: 108; width: parent.width - 26 - 14 - 76 - 18; height: parent.height - 108 - 16
+                            readonly property real plateY: 2 + ax.depth / 110 * (height - 16)
+                            Behavior on plateY { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                            Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: "#15181c" } GradientStop { position: 1; color: "#0b0d10" } } }
+                            Rectangle {   // Spindel
+                                x: parent.width / 2 - 3.5; width: 7; y: 0; height: parent.height
+                                gradient: Gradient { orientation: Gradient.Horizontal
+                                    GradientStop { position: 0; color: "#3a4048" } GradientStop { position: 0.4; color: "#a6aeb8" } GradientStop { position: 1; color: "#3a4048" } }
                             }
-                            Rectangle { x: 0; y: 0; width: 1.5; height: parent.height; color: "#c9ced6" }
-                            Rectangle { x: parent.width - 1.5; y: 0; width: 1.5; height: parent.height; color: "#c9ced6" }
-                            Rectangle { x: 0; y: parent.height - 1.5; width: parent.width; height: 1.5; color: "#c9ced6" }
+                            Item {
+                                width: parent.width; height: well.plateY; clip: true
+                                Rectangle { anchors.fill: parent
+                                    gradient: Gradient { GradientStop { position: 0; color: "#e6e8ea" } GradientStop { position: 0.15; color: "#d9dcdf" } GradientStop { position: 1; color: "#b9bdc2" } } }
+                                Image { anchors.fill: parent; source: "assets/kammer-korn.png"; fillMode: Image.Tile; smooth: false }
+                                Rectangle { width: parent.width; height: 1.6; color: "#f4f6f8" }
+                            }
+                            Image { y: well.plateY; width: parent.width; height: 14; source: "assets/kammer-platte.png"; smooth: true }
+                            // Bleche mit Lichtkante, Skala alle 10 mm
+                            Repeater {
+                                model: [[-6, 6], [well.width, 6]]
+                                Rectangle { x: modelData[0]; width: modelData[1]; height: well.height + 6
+                                    gradient: Gradient { orientation: Gradient.Horizontal
+                                        GradientStop { position: 0; color: "#7d8792" } GradientStop { position: 0.25; color: "#4c545e" } GradientStop { position: 1; color: "#2c3238" } } }
+                            }
+                            Rectangle { x: -6; y: well.height; width: well.width + 12; height: 6; color: "#22272d" }
+                            Repeater {
+                                model: 12
+                                Rectangle { x: -6 - width; y: 2 + index * 10 / 110 * (well.height - 16); width: index % 5 === 0 ? 7 : 4; height: 1; color: "#5b636e" }
+                            }
                         }
                         // Fahrtasten
                         Column {
@@ -765,7 +805,7 @@ Window {
                 id: heatPage
                 opacity: win.page === "heat" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 // Zwei Heizkreise wie im Kit: Pulverbett (Oberfläche, IR-Heizer + Pyrometer) und Kammer (Kammerheizung)
                 Column {
                     id: heatPanel
@@ -790,23 +830,23 @@ Window {
                                     anchors.centerIn: parent
                                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: (win.st[modelData[1]] !== undefined ? Math.round(win.st[modelData[1]]) : "—") + "°"
                                         color: win.cInk; font.family: win.fontName; font.pixelSize: 40; font.weight: Font.Light; font.letterSpacing: -1.5 }
-                                    Lbl { anchors.horizontalCenter: parent.horizontalCenter; text: "jetzt"; font.pixelSize: 11 }
+                                    Lbl { anchors.horizontalCenter: parent.horizontalCenter; text: "jetzt"; font.pixelSize: 12 }
                                 }
                             }
                             Column {
                                 x: parent.height + 2; y: 14; width: parent.width - parent.height - 16; spacing: 4
                                 Text { text: modelData[0]; color: win.cInk; font.family: win.fontName; font.pixelSize: 16; font.weight: Font.Medium; width: parent.width; elide: Text.ElideRight }
-                                Lbl { text: modelData[4]; font.pixelSize: 11; width: parent.width }
+                                Lbl { text: modelData[4]; font.pixelSize: 12; width: parent.width }
                                 Item { width: 1; height: 6 }
                                 Row {
                                     spacing: 8
                                     KButton { width: 48; height: 48; text: "−"; size: 20; onClicked: hc.setGoal(hc.goal - 5) }
                                     Column { width: parent.parent.width - 112; anchors.verticalCenter: parent.verticalCenter
-                                        Lbl { anchors.horizontalCenter: parent.horizontalCenter; text: "Soll Vorheizen"; font.pixelSize: 11 }
-                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: hc.goal + " °C"; color: win.cHeat; font.family: win.fontName; font.pixelSize: 24; font.weight: Font.Light } }
+                                        Lbl { anchors.horizontalCenter: parent.horizontalCenter; text: "Soll Vorheizen"; font.pixelSize: 12 }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: hc.goal + " °C"; color: win.cInk; font.family: win.fontName; font.pixelSize: 24; font.weight: Font.Light } }
                                     KButton { width: 48; height: 48; text: "+"; size: 20; onClicked: hc.setGoal(hc.goal + 5) }
                                 }
-                                Lbl { font.pixelSize: 11; width: parent.width; elide: Text.ElideRight
+                                Lbl { font.pixelSize: 12; width: parent.width; elide: Text.ElideRight
                                     text: "Im Druck: " + (win.st[hc.surf ? "target_surface_print" : "target_chamber_print"] !== undefined ? Math.round(win.st[hc.surf ? "target_surface_print" : "target_chamber_print"]) + " °C" : "—") + " · max. " + modelData[3] + " °C" }
                             }
                         }
@@ -882,7 +922,7 @@ Window {
                         Column {
                             anchors.fill: parent; anchors.margins: 12; spacing: 4
                             Lbl { text: "So heizt der Kit" }
-                            Lbl { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 11; maximumLineCount: 4
+                            Lbl { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 12; maximumLineCount: 4
                                 text: "Die IR-Heizer regelt der Kit selbst auf den Sollwert des Pulverbetts, die Kammerheizung auf den Kammer-Sollwert. Gestrichelt: Sollwerte." }
                         }
                     }
@@ -895,7 +935,7 @@ Window {
                 id: jobsPage
                 opacity: win.page === "jobs" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 property string selId: ""
                 readonly property var sel: {
                     for (var i = 0; i < win.jobs.length; i++) if (win.jobs[i].id === selId) return win.jobs[i]
@@ -959,7 +999,7 @@ Window {
                             border.color: act ? win.cBlue2 : "transparent"; border.width: 1
                             Column { x: 12; y: 7; width: parent.width - 24; spacing: 2
                                 Text { width: parent.width; elide: Text.ElideRight; text: modelData.name; color: win.cInk; font.family: win.fontName; font.pixelSize: 14 }
-                                Text { width: parent.width; elide: Text.ElideRight; color: win.cMut; font.family: win.fontName; font.pixelSize: 11
+                                Text { width: parent.width; elide: Text.ElideRight; color: win.cMut; font.family: win.fontName; font.pixelSize: 12
                                     text: (modelData.layers ? modelData.layers + " Schichten · " + Api.de(modelData.height_mm) + " mm" : (modelData.error ? "ohne Vorschau" : "wird ausgewertet …"))
                                           + (modelData.starts ? " · " + modelData.starts + "× gedruckt" : "") }
                             }
@@ -1012,7 +1052,7 @@ Window {
                 id: calPage
                 opacity: win.page === "cal" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 readonly property bool locked: !win.st.connected || !!win.st.printing
                 function step(k, d) {
                     var v = Math.round((win.scEdit[k] + d) * 100) / 100
@@ -1027,7 +1067,7 @@ Window {
                         anchors.fill: parent; anchors.margins: 14; spacing: 8
                         Item { width: parent.width; height: 16
                             Lbl { text: "Digitale Skalierung · max. ±5 %" }
-                            Lbl { anchors.right: parent.right; text: win.scDirty ? "nicht gesendet" : (win.st.scaling ? "wie im Kit" : "—"); color: win.scDirty ? win.cHeat : win.cMut } }
+                            Lbl { anchors.right: parent.right; text: win.scDirty ? "nicht gesendet" : (win.st.scaling ? "wie im Kit" : "—"); color: win.scDirty ? win.cWarn : win.cMut } }
                         Repeater {
                             model: [["X", "x"], ["Y", "y"], ["Z", "z"]]
                             Item {
@@ -1038,12 +1078,12 @@ Window {
                                     x: 96; width: parent.width - 96 - 60; y: 2
                                     Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: win.pct(win.scEdit[modelData[1]])
                                         color: win.cInk; font.family: win.fontName; font.pixelSize: 26; font.weight: Font.Light }
-                                    Lbl { width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 11; text: "Kit: " + win.pct(win.scKit(modelData[1])) }
+                                    Lbl { width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; text: "Kit: " + win.pct(win.scKit(modelData[1])) }
                                 }
                                 KButton { x: parent.width - 52; y: 4; width: 52; height: 48; text: "+"; size: 20; ok: !calPage.locked; onClicked: calPage.step(modelData[1], 0.05) }
                             }
                         }
-                        Lbl { text: "Z-Skalierung möglichst gering halten."; font.pixelSize: 11 }
+                        Lbl { text: "Z-Skalierung möglichst gering halten."; font.pixelSize: 12 }
                         Row {
                             spacing: 8; width: parent.width
                             KButton { width: (parent.width - 16) / 3; height: 46; size: 13; text: "Berechnen"; ok: !calPage.locked; onClicked: calcOvl.open() }
@@ -1148,7 +1188,7 @@ Window {
                 id: parPage
                 opacity: win.page === "params" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 readonly property bool locked: !win.st.connected || !!win.st.printing
                 function set(k, v, lo, hi) {
                     var e = { sw: win.pEdit.sw, cw: win.pEdit.cw, sp: win.pEdit.sp, cp: win.pEdit.cp, laser: win.pEdit.laser }
@@ -1180,10 +1220,10 @@ Window {
                                 width: parent.width; height: 52
                                 Column { y: 6
                                     Lbl { text: modelData[0] }
-                                    Lbl { font.pixelSize: 11; text: "Kit: " + (win.pKit()[modelData[1]] !== undefined ? Math.round(win.pKit()[modelData[1]]) + " °C" : "—") + " · max. " + modelData[2] + " °C" } }
+                                    Lbl { font.pixelSize: 12; text: "Kit: " + (win.pKit()[modelData[1]] !== undefined ? Math.round(win.pKit()[modelData[1]]) + " °C" : "—") + " · max. " + modelData[2] + " °C" } }
                                 KButton { x: parent.width - 196; y: 2; width: 48; height: 48; text: "−"; size: 20; ok: !parPage.locked; onClicked: parPage.set(modelData[1], win.pEdit[modelData[1]] - 1, 0, modelData[2]) }
                                 Text { x: parent.width - 144; width: 92; height: 52; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                    text: win.pEdit[modelData[1]] + " °C"; color: win.cHeat; font.family: win.fontName; font.pixelSize: 24; font.weight: Font.Light }
+                                    text: win.pEdit[modelData[1]] + " °C"; color: win.cInk; font.family: win.fontName; font.pixelSize: 24; font.weight: Font.Light }
                                 KButton { x: parent.width - 48; y: 2; width: 48; height: 48; text: "+"; size: 20; ok: !parPage.locked; onClicked: parPage.set(modelData[1], win.pEdit[modelData[1]] + 1, 0, modelData[2]) }
                             }
                         }
@@ -1198,7 +1238,7 @@ Window {
                             Row { spacing: 4
                                 Text { text: win.pEdit.laser; color: win.cInk; font.family: win.fontName; font.pixelSize: 38; font.weight: Font.Light; font.letterSpacing: -1.2 }
                                 Text { y: 20; text: "mm/s"; color: win.cMut; font.family: win.fontName; font.pixelSize: 14 } }
-                            Lbl { font.pixelSize: 11; text: "Kit: " + (win.st.laser_speed !== undefined ? Math.round(win.st.laser_speed) + " mm/s" : "—") + " · Central-Vorgabe 650" }
+                            Lbl { font.pixelSize: 12; text: "Kit: " + (win.st.laser_speed !== undefined ? Math.round(win.st.laser_speed) + " mm/s" : "—") + " · Central-Vorgabe 650" }
                             Row { spacing: 6
                                 KButton { width: 59; height: 44; size: 12; text: "−50"; ok: !parPage.locked; onClicked: parPage.set("laser", win.pEdit.laser - 50, 1, 1000) }
                                 KButton { width: 59; height: 44; size: 12; text: "−10"; ok: !parPage.locked; onClicked: parPage.set("laser", win.pEdit.laser - 10, 1, 1000) }
@@ -1209,7 +1249,7 @@ Window {
                     Panel {
                         width: parent.width; height: parent.parent.height - 168 - 8
                         Column { anchors.fill: parent; anchors.margins: 12; spacing: 8
-                            Lbl { text: win.pDirty ? "Änderungen noch nicht gesendet" : "Werte wie im Kit"; color: win.pDirty ? win.cHeat : win.cMut }
+                            Lbl { text: win.pDirty ? "Änderungen noch nicht gesendet" : "Werte wie im Kit"; color: win.pDirty ? win.cWarn : win.cMut }
                             Row { spacing: 8
                                 KButton { width: 118; height: 46; size: 13; text: "Kit-Werte"; ok: win.pDirty; onClicked: { win.pDirty = false; win.pEdit = win.pKit() } }
                                 KButton { width: 118; height: 46; size: 13; text: "Werkswerte"; ok: !parPage.locked && !!(win.st.factory && win.st.factory.live)
@@ -1265,7 +1305,7 @@ Window {
                                     KButton { x: 90; y: 2; width: 56; height: 48; size: 13; text: "−5"; onClicked: parent.sendPct((parent.cur === undefined ? 100 : parent.cur) - 5) }
                                     KButton { x: 152; y: 2; width: 56; height: 48; size: 13; text: "−1"; onClicked: parent.sendPct((parent.cur === undefined ? 100 : parent.cur) - 1) }
                                     Text { x: 214; width: 100; height: 52; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                        text: parent.cur === undefined ? "original" : parent.cur + " %"; color: win.cHeat; font.family: win.fontName; font.pixelSize: 20; font.weight: Font.Light }
+                                        text: parent.cur === undefined ? "original" : parent.cur + " %"; color: win.cInk; font.family: win.fontName; font.pixelSize: 20; font.weight: Font.Light }
                                     KButton { x: 320; y: 2; width: 56; height: 48; size: 13; text: "+1"; onClicked: parent.sendPct((parent.cur === undefined ? 100 : parent.cur) + 1) }
                                     KButton { x: 382; y: 2; width: 56; height: 48; size: 13; text: "+5"; onClicked: parent.sendPct((parent.cur === undefined ? 100 : parent.cur) + 5) }
                                 }
@@ -1283,7 +1323,7 @@ Window {
                 id: devPage
                 opacity: win.page === "devices" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 Timer { interval: 5000; running: devPage.visible; repeat: true; onTriggered: win.loadClients() }
                 onVisibleChanged: if (visible) win.loadClients()
                 Panel {
@@ -1305,7 +1345,7 @@ Window {
                             Column {
                                 x: 92; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 92 - 140; spacing: 3
                                 Text { width: parent.width; elide: Text.ElideRight; text: modelData.name; color: win.cInk; font.family: win.fontName; font.pixelSize: 16; font.weight: Font.Medium }
-                                Lbl { width: parent.width; font.pixelSize: 11
+                                Lbl { width: parent.width; font.pixelSize: 12
                                     text: "gekoppelt " + win.dateDe(modelData.created) + " · zuletzt " + win.ago(modelData.last_seen) + (modelData.peer ? " · " + modelData.peer : "") }
                             }
                             KButton {
@@ -1339,7 +1379,7 @@ Window {
                 id: laserPage
                 opacity: win.page === "laser" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 Timer { interval: 5000; running: laserPage.visible; repeat: true; onTriggered: win.loadComp() }
                 onVisibleChanged: if (visible) win.loadComp()
                 readonly property var c: win.comp || ({})
@@ -1384,7 +1424,7 @@ Window {
                                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.cLine }
                             }
                         }
-                        Lbl { width: parent.width; topPadding: 8; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 11
+                        Lbl { width: parent.width; topPadding: 8; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 12
                             text: "Messen: Kalibriermuster auf Thermopapier brennen, scannen und in Kit Control → Einstellungen → Laserkorrektur auswerten. Gilt für Jobs von Kit Control und aus der Bibliothek, nicht für Drucke direkt aus Central." }
                     }
                 }
@@ -1447,7 +1487,7 @@ Window {
             Item {
                 opacity: win.page === "sys" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
-                y: 42; width: parent.width; height: parent.height - 42
+                y: 54; width: parent.width; height: parent.height - 54
                 Panel {
                     id: msgPanel
                     width: (parent.width - 166) / 2; height: parent.height - 120; clip: true
@@ -1468,7 +1508,7 @@ Window {
                                 }
                             }
                             // Auf Wunsch ausgeblendete Warnungen (z. B. 81) – nur zur Info, nicht oben im Kopf
-                            Lbl { visible: (win.st.hidden_warnings || []).length > 0; width: msgCol.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 11
+                            Lbl { visible: (win.st.hidden_warnings || []).length > 0; width: msgCol.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 12
                                 text: "Ausgeblendet: " + (win.st.hidden_warnings || []).map(function (m) { return m.code + " " + m.title }).join(", ") }
                         }
                     }
@@ -1567,7 +1607,7 @@ Window {
                 Val { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 20; text: win.kitdUp ? "Kein Kit verbunden" : "Kit Control startet …" }
                 Lbl { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 13
                     text: "Kit per USB an den Pi anschließen und einschalten. Central am PC muss dabei getrennt sein." }
-                Lbl { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 11; color: "#6f7888"
+                Lbl { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 12; color: "#6f7888"
                     visible: !!win.st.message; text: win.st.message || "" }
                 Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 8; topPadding: 4
                     KButton { width: 150; height: 44; text: "WLAN"; onClicked: wifiOvl.open() }
@@ -1759,7 +1799,7 @@ Window {
                     Item { width: 1; height: 4 }
                     Item {
                         width: parent.width; height: 46
-                        Lbl { width: parent.width - 180; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 11
+                        Lbl { width: parent.width - 180; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 12
                             text: "Nur koppeln, wenn du das Gerät kennst. Ein gekoppeltes Gerät kann den Kit dauerhaft erreichen." }
                         KButton { anchors.right: parent.right; width: 160; height: 46; size: 14; kind: "red"; text: "Ablehnen"
                             onClicked: win.send({ cmd: "pair_cancel" }, function () { toast.show("Kopplung abgelehnt – das Gerät ist 10 Minuten gesperrt") }) }

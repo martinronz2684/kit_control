@@ -255,6 +255,7 @@ EN: dict[str, str] = {
     "Nicht verbunden": "Not connected", "Kit nicht am Pi angeschlossen": "Kit not connected to the Pi",
     "Schicht": "Layer", "Druckzeit": "Print time", "Aufheizen noch": "Heating up", "Restzeit (geschätzt)": "Remaining (estimated)",
     "Job": "Job", "Hier erscheint während des Drucks die aktuelle Schicht": "The current layer appears here while printing",
+    "Noch kein Kit verbunden. Oben links „Suchen“ drücken oder die IP-Adresse des Pi eingeben und verbinden.": "No kit connected yet. Press “Search” at the top left or enter the Pi's IP address and connect.",
     "Soll Druck ": "Print target ", "Laser ": "Laser ", "Steuerung": "Control", "Aufheizen": "Heat up", "Heizen aus": "Heating off",
     "Zum Abkühlen springen": "Skip to cool-down",
     "Sintern beenden und abkühlen? Der Druck endet nach der aktuellen Schicht.": "Stop sintering and cool down? The print ends after the current layer.",

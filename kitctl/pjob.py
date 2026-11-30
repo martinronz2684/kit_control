@@ -169,6 +169,75 @@ def layer(data: bytes, idx: dict, n: int, max_segments: int = 6000) -> dict:
             "infill": flat(infill[::step]) if budget else [], "thinned": step > 1}
 
 
+# -- Röntgenbild -------------------------------------------------------------------
+XRAY_ROW_MM = 0.5     # Höhe einer Bildzeile – fest, damit die Anzeige die Bildhöhe ohne weitere Angaben kennt
+
+
+def xray(data: bytes, idx: dict, cols: int = 240, half_mm: float = 60.0, max_rows: int = 300) -> tuple[bytes, float]:
+    """Seitenansicht des Jobs als „Röntgenbild“ (PNG, RGBA): je Bildzeile eine Höhe, je Spalte ein x-Streifen,
+    Helligkeit = belichtete Linienlänge im Streifen, also wie viel Material in y-Richtung hintereinander liegt.
+    Unterste Zeile = Bauplatte. Liefert (PNG, abgedeckte Höhe in mm). Je Bildzeile wird eine Schicht gelesen,
+    so bleibt der Aufwand auch ohne numpy klein."""
+    zs = idx["z_um"]
+    offs = idx["offsets"]
+    height = max(zs[-1], 1) / 1000
+    row_mm = XRAY_ROW_MM
+    rows = max(1, min(max_rows, int(-(-height // row_mm))))
+    bw = 2 * half_mm * 1000 / cols                     # Streifenbreite in µm
+    x0 = -half_mm * 1000
+    grid = []
+    li = 0
+    for r in range(rows):
+        zc = (r + 0.5) * row_mm * 1000
+        while li + 1 < len(zs) and abs(zs[li + 1] - zc) <= abs(zs[li] - zc):
+            li += 1
+        acc = [0.0] * cols
+        if abs(zs[li] - zc) <= row_mm * 1000:
+            start = offs[li]
+            end = offs[li + 1] if li + 1 < len(offs) else len(data)
+            px = py = 0
+            for pos, c, body in _records(data, start, end):
+                if c != GO and c != JUMP:
+                    continue
+                x, y = struct.unpack("<ii", body)
+                if c == GO:
+                    dx, dy = x - px, y - py
+                    ln = (dx * dx + dy * dy) ** 0.5
+                    a, b = (px, x) if px <= x else (x, px)
+                    ia, ib = int((a - x0) // bw), int((b - x0) // bw)
+                    if ia == ib:
+                        if 0 <= ia < cols:
+                            acc[ia] += ln
+                    else:
+                        per = ln / (b - a)
+                        for i in range(max(0, ia), min(cols - 1, ib) + 1):
+                            lo, hi = max(a, x0 + i * bw), min(b, x0 + (i + 1) * bw)
+                            if hi > lo:
+                                acc[i] += (hi - lo) * per
+                px, py = x, y
+        grid.append(acc)
+    vals = sorted(v for row in grid for v in row if v > 0)
+    ref = vals[int(len(vals) * 0.97)] if vals else 1.0
+    raw = bytearray()
+    for row in reversed(grid):                      # PNG oben = höchste Schicht
+        raw.append(0)
+        for v in row:
+            f = min(1.0, v / ref) if ref else 0.0
+            a = int(235 * f ** 0.7)
+            hl = max(0.0, (f - 0.6) / 0.4)          # dichte Stellen heller
+            raw += bytes((int(47 + 150 * hl), int(166 + 70 * hl), int(204 + 45 * hl), a))
+    return _png(cols, rows, bytes(raw)), round(rows * row_mm, 2)
+
+
+def _png(w: int, h: int, raw: bytes) -> bytes:
+    import zlib
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
 # -- Erzeugen ---------------------------------------------------------------------
 def _um32(mm):
     """Wie Central (CommandBin.floatMMToInt32LittleEndianUM): float32 mm · 1000, dann Math.round (halb aufrunden)."""

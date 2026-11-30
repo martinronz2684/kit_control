@@ -19,18 +19,23 @@ ApplicationWindow {
     // Farben wie am Display, Akzent Petrol aus dem Logo; helles Design über die Einstellungen
     readonly property bool light: (backend.settings || {}).theme === "light"
     function th(d, l) { return light ? l : d }
-    readonly property color cBg: th("#0c0e11", "#e9edf1")
+    // Temperatur: normale Schrift im Sollbereich, orange nur solange der Kit noch aufheizt
+    function tcol(v, goal) {
+        var heats = [4, 5, 6, 7, 8].indexOf(win.kit.state) >= 0
+        return heats && goal > 0 && v < goal - 3 ? cHeat : cInk
+    }
+    readonly property color cBg: th("#0e1013", "#e9edf1")
     readonly property color cSide: th("#0f1215", "#f6f8fa")
-    readonly property color cPanel: th("#13161a", "#ffffff")
-    readonly property color cPanel2: th("#1a1e24", "#f2f5f7")
-    readonly property color cLine: th("#262b33", "#d3d9e0")
-    readonly property color cInk: th("#eef1f5", "#1a1f26")
-    readonly property color cMut: th("#8b9099", "#5d6672")
+    readonly property color cPanel: th("#161a1f", "#ffffff")
+    readonly property color cPanel2: th("#1e232a", "#f2f5f7")
+    readonly property color cLine: th("#2a3038", "#d3d9e0")
+    readonly property color cInk: th("#ece9e2", "#1a1f26")
+    readonly property color cMut: th("#9aa1ab", "#5d6672")
     readonly property color cMut2: th("#9aa3ad", "#6c7581")
     readonly property color cDim: th("#59606b", "#9aa2ad")
-    readonly property color cAcc: th("#2694b8", "#1f87ab")
-    readonly property color cAcc2: th("#1d7896", "#196f8d")
-    readonly property color cHeat: th("#ff8a5c", "#d9622e")
+    readonly property color cAcc: th("#2fa6cc", "#1f87ab")      // ein Blau für Kit, PC, Handy: Aktion und „druckt“
+    readonly property color cAcc2: th("#2690b3", "#196f8d")
+    readonly property color cHeat: th("#ff7a45", "#d9622e")      // nur Heizen
     readonly property color cRed: th("#e5484d", "#c9353a")
     readonly property color cOk: th("#2fd38a", "#1d9e64")
     readonly property color cField: th("#0f1215", "#f8fafb")
@@ -212,6 +217,58 @@ ApplicationWindow {
                     Text { text: "Rat3d"; color: win.cDim; font.pixelSize: 10; font.letterSpacing: 1; Layout.alignment: Qt.AlignVCenter }
                 }
 
+                // Kit-Zustand oben: bestimmt den ganzen Ablauf
+                Card {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 16
+                    implicitHeight: kitCol.implicitHeight + 28
+                    color: win.cField
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 4 }
+                    ColumnLayout {
+                        id: kitCol
+                        anchors.fill: parent; anchors.margins: 14
+                        spacing: 8
+                        RowLayout {
+                            spacing: 8
+                            Rectangle {
+                                width: 9; height: 9; radius: 5
+                                color: win.needsPairing ? win.cWarnInk : !backend.connected ? win.cRed : (win.kit.connected ? win.cOk : win.cWarnInk)
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: !backend.host ? win.t("Kein Kit gewählt")
+                                    : win.needsPairing ? win.t("Nicht gekoppelt")
+                                    : !backend.connected ? win.t("Verbinde …")
+                                    : (win.kit.connected ? (win.kit.state_name || win.t("Kit verbunden")) : win.t("Pi ohne Kit"))
+                                color: win.cInk; font.pixelSize: 13; font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Text { text: backend.host || win.t("Unter „Drucken“ verbinden"); color: win.cMut; font.pixelSize: 12 }
+                        KButton {
+                            visible: win.needsPairing && !pairPop.opened
+                            Layout.fillWidth: true; implicitHeight: 32
+                            text: win.t("Mit dem Kit koppeln"); kind: "pri"
+                            onClicked: backend.pairStart()
+                        }
+                        RowLayout {
+                            visible: backend.connected && win.kit.connected === true
+                            spacing: 14
+                            Column { Caption { text: win.t("Oberfläche") } Text { text: win.num(win.kit.surface) + " °C"; color: win.tcol(win.kit.surface, win.kit.printing ? win.kit.target_surface_print : win.kit.target_surface_warmup); font.pixelSize: 15; font.weight: Font.DemiBold } }
+                            Column { Caption { text: win.t("Kammer") } Text { text: win.num(win.kit.chamber) + " °C"; color: win.tcol(win.kit.chamber, win.kit.printing ? win.kit.target_chamber_print : win.kit.target_chamber_warmup); font.pixelSize: 15; font.weight: Font.DemiBold } }
+                        }
+                        Text {
+                            visible: win.kit.countdown_on === true
+                            text: win.t("Aufheizen: noch ") + win.fmtCountdown(win.kit.countdown_s)
+                            color: win.cHeat; font.pixelSize: 12
+                        }
+                        Rectangle {
+                            visible: win.kit.printing === true
+                            Layout.fillWidth: true; Layout.preferredHeight: 5; radius: 3; color: win.cTrack
+                            Rectangle { width: parent.width * Math.min(1, (win.kit.percent || 0) / 100); height: parent.height; radius: 3; color: win.cAcc }
+                        }
+                    }
+                }
                 Repeater {
                     model: win.pageNames
                     delegate: Rectangle {
@@ -245,57 +302,6 @@ ApplicationWindow {
 
                 Item { Layout.fillHeight: true }
 
-                // Kit-Zustand
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: kitCol.implicitHeight + 28
-                    color: win.cField
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 4 }
-                    ColumnLayout {
-                        id: kitCol
-                        anchors.fill: parent; anchors.margins: 14
-                        spacing: 8
-                        RowLayout {
-                            spacing: 8
-                            Rectangle {
-                                width: 9; height: 9; radius: 5
-                                color: win.needsPairing ? win.cHeat : !backend.connected ? win.cRed : (win.kit.connected ? win.cOk : win.cHeat)
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: !backend.host ? win.t("Kein Kit gewählt")
-                                    : win.needsPairing ? win.t("Nicht gekoppelt")
-                                    : !backend.connected ? win.t("Verbinde …")
-                                    : (win.kit.connected ? (win.kit.state_name || win.t("Kit verbunden")) : win.t("Pi ohne Kit"))
-                                color: win.cInk; font.pixelSize: 13; font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-                        }
-                        Text { text: backend.host || win.t("Unter „Drucken“ verbinden"); color: win.cMut; font.pixelSize: 11 }
-                        KButton {
-                            visible: win.needsPairing && !pairPop.opened
-                            Layout.fillWidth: true; implicitHeight: 32
-                            text: win.t("Mit dem Kit koppeln"); kind: "pri"
-                            onClicked: backend.pairStart()
-                        }
-                        RowLayout {
-                            visible: backend.connected && win.kit.connected === true
-                            spacing: 14
-                            Column { Caption { text: win.t("Oberfläche") } Text { text: win.num(win.kit.surface) + " °C"; color: win.cHeat; font.pixelSize: 15; font.weight: Font.DemiBold } }
-                            Column { Caption { text: win.t("Kammer") } Text { text: win.num(win.kit.chamber) + " °C"; color: win.cInk; font.pixelSize: 15; font.weight: Font.DemiBold } }
-                        }
-                        Text {
-                            visible: win.kit.countdown_on === true
-                            text: win.t("Aufheizen: noch ") + win.fmtCountdown(win.kit.countdown_s)
-                            color: win.cHeat; font.pixelSize: 12
-                        }
-                        Rectangle {
-                            visible: win.kit.printing === true
-                            Layout.fillWidth: true; Layout.preferredHeight: 5; radius: 3; color: win.cTrack
-                            Rectangle { width: parent.width * Math.min(1, (win.kit.percent || 0) / 100); height: parent.height; radius: 3; color: win.cAcc }
-                        }
-                    }
-                }
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 6

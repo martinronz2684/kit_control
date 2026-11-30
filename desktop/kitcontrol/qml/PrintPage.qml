@@ -123,7 +123,7 @@ Item {
                             height: 50; radius: 8; color: win.cRow
                             RowLayout {
                                 anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                                Rectangle { width: 8; height: 8; radius: 4; color: modelData.result === "fertig" ? win.cOk : win.cHeat }
+                                Rectangle { width: 8; height: 8; radius: 4; color: modelData.result === "fertig" ? win.cOk : win.cWarnInk }
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 1
                                     Text { text: modelData.name; color: win.cInk; font.pixelSize: 13; elide: Text.ElideRight; Layout.fillWidth: true }
@@ -211,7 +211,6 @@ Item {
                             value: !k.printing ? "–"
                                  : (k.layer > 3 && pr.job && pr.job.layers) ? win.fmtTime(k.elapsed_s / k.layer * Math.max(0, pr.job.layers - k.layer))
                                  : (k.percent > 2 ? win.fmtTime(k.elapsed_s / k.percent * (100 - k.percent)) : "–")
-                            tint: win.cAcc
                         }
                         Stat { label: win.t("Job"); value: pr.job ? pr.job.name : "–" }
                     }
@@ -236,8 +235,9 @@ Item {
                             anchors.centerIn: parent
                             width: parent.width - 24
                             wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
-                            text: win.t("Hier erscheint während des Drucks die aktuelle Schicht")
-                            color: win.cMut; font.pixelSize: 13
+                            text: pr.live ? win.t("Hier erscheint während des Drucks die aktuelle Schicht")
+                                          : win.t("Noch kein Kit verbunden. Oben links „Suchen“ drücken oder die IP-Adresse des Pi eingeben und verbinden.")
+                            color: pr.live ? win.cMut : win.cInk; font.pixelSize: pr.live ? 13 : 15
                         }
                     }
                 }
@@ -262,13 +262,14 @@ Item {
                     spacing: 14
 
                     Card {
+                        visible: pr.live     // ohne Verbindung nur eine Handlung: Kit verbinden
                         Layout.fillWidth: true
                         implicitHeight: tc.implicitHeight + 28
                         GridLayout {
                             id: tc
                             anchors.fill: parent; anchors.margins: 14
                             columns: 2; rowSpacing: 12; columnSpacing: 10
-                            Stat { label: win.t("Oberfläche"); value: win.num(k.surface) + " °C"; tint: win.cHeat }
+                            Stat { label: win.t("Oberfläche"); value: win.num(k.surface) + " °C"; tint: win.tcol(k.surface, k.printing ? k.target_surface_print : k.target_surface_warmup) }
                             Stat { label: win.t("Kammer"); value: win.num(k.chamber) + " °C" }
                             Text { text: win.t("Soll Druck ") + win.num(k.target_surface_print, 0) + " °C"; color: win.cMut; font.pixelSize: 11 }
                             Text { text: win.t("Soll Druck ") + win.num(k.target_chamber_print, 0) + " °C"; color: win.cMut; font.pixelSize: 11 }
@@ -278,6 +279,7 @@ Item {
                     }
 
                     Card {
+                        visible: pr.live
                         Layout.fillWidth: true
                         implicitHeight: ctl.implicitHeight + 28
                         ColumnLayout {

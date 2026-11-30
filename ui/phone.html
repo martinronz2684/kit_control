@@ -15,14 +15,14 @@
 <style>
 /* Kit Control – Handy-Oberfläche. Läuft vom Pi (http://<pi>:8080/app) und spricht dieselbe Schnittstelle wie die PC-App. */
 :root{
-  --bg:#0c0e11;--panel:#15181d;--panel2:#1b1f25;--line:rgba(255,255,255,.07);
-  --ink:#eef1f5;--mut:#8b929c;--dim:#5d646e;
-  --acc:#2fa6cc;--acc2:#1b809f;--heat:#ff8a5c;--red:#e5484d;--ok:#2fd38a;
+  --bg:#0e1013;--panel:#161a1f;--panel2:#1e232a;--line:#2a3038;
+  --ink:#ece9e2;--mut:#9aa1ab;--dim:#6b727c;
+  --acc:#2fa6cc;--acc2:#2690b3;--heat:#ff7a45;--red:#e5484d;--ok:#2fd38a;
   --safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-body{min-height:100vh;background:radial-gradient(520px 380px at 50% -120px,rgba(47,166,204,.16),transparent 70%),var(--bg)}
+body{min-height:100vh;background:var(--bg)}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:disabled{opacity:.32;cursor:default}
 
@@ -32,7 +32,7 @@ header{position:sticky;top:0;z-index:5;padding:calc(var(--safe-t) + 10px) 18px 1
 header img{width:30px;height:30px}
 header .t{flex:1;line-height:1.1}
 header .t b{display:block;font-size:17px;letter-spacing:-.02em}
-header .t small{color:var(--dim);font-size:11px}
+header .t small{color:var(--dim);font-size:12px}
 .pill{display:flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:12px;color:var(--mut);white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .pill.off i{background:var(--red);box-shadow:0 0 8px var(--red)}
@@ -42,8 +42,8 @@ main{padding:4px 14px calc(var(--safe-b) + 96px)}
 section{display:none}section.on{display:block;animation:fade .22s ease}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
-.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-.cap{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.card{background:var(--panel);border-radius:14px;padding:16px;margin-bottom:12px}
+.cap{font-size:14px;font-weight:600;color:var(--mut);margin:0 0 10px}
 .row{display:flex;gap:10px}.row>*{flex:1}
 .mut{color:var(--mut)}.small{font-size:12px}
 
@@ -60,22 +60,22 @@ section{display:none}section.on{display:block;animation:fade .22s ease}
 .ring svg{transform:rotate(-90deg)}
 .ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .v b{font-size:30px;font-weight:600;letter-spacing:-.03em}
-.ring .v span{font-size:11px;color:var(--mut)}
+.ring .v span{font-size:12px;color:var(--mut)}
 .hero h2{margin:0 0 4px;font-size:21px;letter-spacing:-.02em}
 .hero .job{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-.stat{background:rgba(255,255,255,.035);border-radius:14px;padding:10px 12px}
-.stat span{display:block;font-size:11px;color:var(--mut)}
+.stat{padding:6px 0}
+.stat span{display:block;font-size:13px;color:var(--mut)}
 .stat b{font-size:18px;font-weight:600;letter-spacing:-.02em}
-.stat.heat b{color:var(--heat)}.stat.acc b{color:#5cc3e3}
+.stat.heat b{color:var(--heat)}
 
 /* Temperaturen */
 .temps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.temp{border-radius:16px;padding:12px;background:rgba(255,255,255,.035)}
-.temp span{font-size:11px;color:var(--mut)}
+.temp{padding:4px 0}
+.temp span{font-size:13px;color:var(--mut)}
 .temp b{display:block;font-size:28px;font-weight:300;letter-spacing:-.03em}
-.temp small{color:var(--dim);font-size:11px}
-.temp.s b{color:var(--heat)}
+.temp small{color:var(--mut);font-size:13px}
+.temp b.heiss{color:var(--heat)}
 .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:2px;background:var(--heat);transition:width .6s}
 .temp.c .bar i{background:#cdd2d8}
@@ -86,12 +86,12 @@ section{display:none}section.on{display:block;animation:fade .22s ease}
 .layer .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:var(--dim);font-size:13px}
 
 /* Knöpfe */
-.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 14px;border-radius:15px;font-weight:600;font-size:15px;
-  background:rgba(255,255,255,.06);border:1px solid var(--line);transition:transform .12s,background .12s}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 14px;border-radius:10px;font-weight:600;font-size:15px;
+  background:var(--panel2);border:1px solid transparent;transition:transform .12s,background .12s}
 .btn:active:not(:disabled){transform:scale(.97);background:rgba(255,255,255,.1)}
-.btn.pri{background:linear-gradient(180deg,#3bb6dc,var(--acc2));border-color:transparent;color:#fff;box-shadow:0 8px 20px rgba(27,128,159,.35)}
-.btn.hot{background:linear-gradient(180deg,#ff9b70,#e9662f);border-color:transparent;color:#fff;box-shadow:0 8px 20px rgba(233,102,47,.3)}
-.btn.red{background:rgba(229,72,77,.14);border-color:rgba(229,72,77,.35);color:#ff8a8e}
+.btn.pri{background:var(--acc);border-color:transparent;color:#061419}
+.btn.hot{}  /* Heizen starten ist ein normaler Nebenknopf: Orange zeigt nur, dass geheizt wird */
+.btn.red{background:transparent;border:1.5px solid #6a2a2e;color:#ff8a8e}
 .btn.ghost{background:transparent}
 
 /* Kopplung */
@@ -156,7 +156,7 @@ nav button.on svg{stroke:#5cc3e3}
   background:rgba(30,34,40,.96);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.4);transform:translateY(-14px);opacity:0;pointer-events:none;transition:all .25s}
 .toast.on{transform:none;opacity:1}
 .toast.err{border-color:rgba(229,72,77,.45);color:#ffb7b9}.toast.ok{border-color:rgba(47,211,138,.4);color:#a8f0cf}
-.demo{display:none;text-align:center;font-size:11px;color:var(--dim);margin:-2px 0 10px}
+.demo{display:none;text-align:center;font-size:12px;color:var(--dim);margin:-2px 0 10px}
 </style>
 </head>
 <body>
@@ -426,7 +426,7 @@ function render(){
   $("sTime").textContent = s.printing ? fmtT(s.elapsed_s) : "–";
   let rem = null;
   if (s.countdown_on) { $("remL").textContent = "Aufheizen noch"; $("remBox").className = "stat heat"; rem = s.countdown_s; }
-  else { $("remL").textContent = "Restzeit"; $("remBox").className = "stat acc";
+  else { $("remL").textContent = "Restzeit"; $("remBox").className = "stat";
     if (s.printing && s.layer > 3 && layers) rem = s.elapsed_s / s.layer * Math.max(0, layers - s.layer);
     else if (s.printing && s.percent > 2) rem = s.elapsed_s / s.percent * (100 - s.percent); }
   $("sRem").textContent = rem === null ? "–" : fmtT(rem);
@@ -435,6 +435,10 @@ function render(){
   // Temperaturen
   const tgtS = s.printing ? s.target_surface_print : s.target_surface_warmup, tgtC = s.printing ? s.target_chamber_print : s.target_chamber_warmup;
   $("tS").textContent = num(s.surface, 1) + " °C"; $("tC").textContent = num(s.chamber, 1) + " °C";
+  // orange nur, solange der Kit noch aufheizt; im Sollbereich normale Schrift
+  const heats = [4, 5, 6, 7, 8].includes(s.state);
+  $("tS").classList.toggle("heiss", heats && tgtS > 0 && s.surface < tgtS - 3);
+  $("tC").classList.toggle("heiss", heats && tgtC > 0 && s.chamber < tgtC - 3);
   $("tSt").textContent = "Soll " + num(tgtS) + " °C"; $("tCt").textContent = "Soll " + num(tgtC) + " °C";
   $("tSb").style.width = Math.min(100, (s.surface || 0) / (tgtS || 170) * 100) + "%";
   $("tCb").style.width = Math.min(100, (s.chamber || 0) / (tgtC || 140) * 100) + "%";
