@@ -244,6 +244,7 @@ Item {
 
                 Flickable {
                     id: rightFl
+                    visible: pr.live      // ohne Verbindung bleibt nur die Aufforderung zum Verbinden
                     Layout.preferredWidth: 300
                     Layout.maximumWidth: 300
                     Layout.minimumWidth: 260

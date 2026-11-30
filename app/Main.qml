@@ -1519,7 +1519,7 @@ Window {
                     KButton { width: (msgPanel.width - 8) / 2; height: 52; size: 13; text: "Kalibrieren"; onClicked: win.page = "cal" }
                     KButton { width: (msgPanel.width - 8) / 2; height: 52; size: 13; text: "Parameter"; onClicked: win.page = "params" }
                     KButton { width: (msgPanel.width - 8) / 2; height: 52; size: 13
-                        text: "Gekoppelte Geräte" + (win.pairClients.length ? " · " + win.pairClients.length : "")
+                        text: "Geräte" + (win.pairClients.length ? " (" + win.pairClients.length + ")" : "")
                         onClicked: { win.loadClients(); win.page = "devices" } }
                     KButton { width: (msgPanel.width - 8) / 2; height: 52; size: 13
                         text: "Laserkorrektur" + (win.st.compensation_active ? " · aktiv" : "")
@@ -1550,7 +1550,7 @@ Window {
                 }
                 Column {
                     x: infoPanel.x + infoPanel.width + 8; width: 150; height: parent.height; spacing: 6
-                    KButton { width: parent.width; height: 44; kind: "pri"; text: "WLAN"; onClicked: wifiOvl.open() }
+                    KButton { width: parent.width; height: 44; text: "WLAN"; onClicked: wifiOvl.open() }
                     KButton { width: parent.width; height: 44; kind: win.upd.available ? "acc" : "normal"; text: win.upd.running ? "Update läuft …" : (win.upd.available ? "Update verfügbar" : "Software"); onClicked: updOvl.open() }
                     Lbl { text: "Bedienung vom PC" }
                     Seg {
