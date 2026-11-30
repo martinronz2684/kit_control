@@ -32,12 +32,14 @@ class DemoTransport:
         if c == P.COM_IDENTIFY:
             self._next = P.code(P.SIG_IDENTIFY) + struct.pack("<III", 4, 4, 12) + bytes(16)
         elif c == P.COM_REQUESTGENERALPRINTERSTATE:
-            st = 8 if self.printing else (4 if self.powder else (5 if getattr(self, "warm", False) else 1))
+            cooling = time.time() < getattr(self, "cool_until", 0)
+            st = 8 if self.printing else 9 if cooling else (4 if self.powder else (5 if getattr(self, "warm", False) else 1))
             self._next = P.code(P.SIG_GENERALPRINTERSTATE) + bytes([st]) + le(0) + le(0)
         elif c == P.COM_REQUESTPRINTSTATUS:
             layer = min(self.layers, int(t / 2)) if self.printing else 0
             if self.printing and layer >= self.layers:
                 self.printing = False
+                self.cool_until = time.time() + 90        # danach kurz „Kühlt ab“, wie der echte Kit
             self._next = P.code(P.SIG_PRINTSTATUS) + bytes([1 if self.printing else 0]) + le(layer) + le(t if self.printing else 0) + le(layer * 100 // self.layers)
         elif c == P.COM_REQUESTPOWDERSURFACETEMP:
             self._next = P.code(P.SIG_SINGLETEMPERATURE) + le(168400 + 600 * ((t % 7) - 3.5))

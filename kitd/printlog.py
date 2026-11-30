@@ -45,8 +45,13 @@ class PrintLog:
                         self.cur["rows"].append([self.last_layer, round(now - self.last_t, 1), None, None,
                                                  st.get("laser_speed")])
                 self.last_layer, self.last_t = layer, now
+            if st.get("state") == 9 and "cool_start" not in self.cur:      # Abkühlen beginnt
+                self.cur["cool_start"] = int(now)
+                self.cur["cool_from"] = [st.get("surface"), st.get("chamber")]
             if not printing:
                 done, self.cur = self.cur, None
+                done["cool_to"] = [st.get("surface"), st.get("chamber")]       # Temperaturen, als der Kit fertig meldete
+                done["end_state"] = st.get("state")
                 self.last_layer, self.last_t = None, 0.0
                 threading.Thread(target=self._finish, args=(done,), daemon=True).start()
 

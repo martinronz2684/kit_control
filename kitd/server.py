@@ -282,7 +282,9 @@ class KitWorker(threading.Thread):
                 if v is not None:
                     out[k] = round(v.celsius, 1)
         printing = state in self.PRINT_STATES
-        if state in (7, 8, 9) and self._due("print", now):       # Central fragt beim Aufheizen (6) keinen Fortschritt ab
+        # Fortschritt: Central fragt beim Aufheizen (6) nicht ab. Beim Abkühlen (9) bleiben Schicht und Prozent
+        # vom Ende des Belichtens stehen (nur nach einem Neustart von kitd einmal fragen)
+        if (state in (7, 8) or (state == 9 and cur.get("percent") is None)) and self._due("print", now):
             pr = req("print")
             if pr is not None:
                 out.update(layer=pr.layer, elapsed_s=pr.elapsed_s, percent=pr.percent)
@@ -296,6 +298,16 @@ class KitWorker(threading.Thread):
                 out.update(target_chamber_warmup=lv.chamber_warmup, target_surface_warmup=lv.surface_warmup,
                            target_chamber_print=lv.chamber_print, target_surface_print=lv.surface_print,
                            laser_speed=lv.laser_speed)
+        # Abkühlen: seit wann, und wie es endete (der Kit meldet weder Dauer noch Ende vorab)
+        if state == 9 and not cur.get("cool_since"):
+            out.update(cool_since=int(now), cool_from=[cur.get("surface"), cur.get("chamber")])
+        elif state is not None and state != 9 and cur.get("cool_since"):
+            out.update(cool_since=None, last_cool={
+                "s": int(now - cur["cool_since"]), "at": int(now), "state": state,
+                "name": (cur.get("current_job") or {}).get("name", ""),
+                "from": cur.get("cool_from"), "to": [cur.get("surface"), cur.get("chamber")]})
+            print(f"kitd: Abkühlen beendet nach {int(now - cur['cool_since']) // 60} min, Pulverbett "
+                  f"{cur.get('surface')} °C, Kammer {cur.get('chamber')} °C, danach Zustand {state}", flush=True)
         out["message"] = "; ".join(errs)
         if out:
             self._set(**out)

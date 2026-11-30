@@ -90,6 +90,7 @@ Window {
         return "custom"
     }
     // Wie Central: Liegt der Druck-Sollwert der Oberfläche unter 130 °C, ist der Kit auf TPE eingestellt
+    property int seenCool: -1
     readonly property string kitMaterial: st.target_surface_print === undefined ? "" : (st.target_surface_print < 130 ? "TPE" : "PA12")
     onStChanged: {
         if (!targetsLoaded && st.target_surface_warmup !== undefined) {
@@ -99,6 +100,11 @@ Window {
         if (!scDirty && st.scaling) scEdit = { x: st.scaling.x, y: st.scaling.y, z: st.scaling.z }
         if (!pDirty && st.target_surface_print !== undefined) pEdit = pKit()
         // Meldungen zur Job-Bibliothek (beim ersten Zustand nur merken, nicht anzeigen)
+        if (st.last_cool && st.last_cool.at !== seenCool) {
+            if (seenCool >= 0) toast.show("Abkühlen beendet nach " + dur(st.last_cool.s) + " – der Kit meldet bereit", false)
+            seenCool = st.last_cool.at
+        }
+        else if (seenCool < 0 && st.connected !== undefined) seenCool = 0     // ab jetzt melden
         var cj = st.central_job, jr = st.job_result
         if (cj && cj.ts !== seenCentral) {
             if (seenCentral >= 0)
@@ -141,11 +147,15 @@ Window {
         case 6: return { word: "Heizt auf", col: cHeat, sub: nm + (s.countdown_on && s.countdown_s > 0 ? ", noch " + dur(s.countdown_s) : "") }
         case 7: return { word: "Bereitet vor", col: cHeat, sub: (nm ? nm + ", " : "") + "erste Pulverschichten" }
         case 8: return { word: "Druckt", col: cBlue, sub: nm + (j ? ", " + Api.de(j.layer_mm, 2) + " mm Schicht" : "") }
-        case 9: return { word: "Kühlt ab", col: cMut, sub: nm ? nm + " ist fertig belichtet" : "Druck beendet" }
+        case 9: return { word: "Kühlt ab", col: cMut, sub: (nm ? nm + " fertig belichtet" : "Druck beendet")
+                         + (s.cool_since ? ", kühlt seit " + dur(Date.now() / 1000 - s.cool_since) : "") }
         case 10: return { word: "Tür offen", col: cWarn, sub: "Zum Drucken die Tür schließen" }
         case 11: return { word: "Standby", col: cMut, sub: "" }
         case 200: return { word: "Wartet auf SD-Karte", col: cWarn, sub: "SD-Karte in den Kit stecken" }
         }
+        var lc = s.last_cool
+        if (lc && Date.now() / 1000 - lc.at < 6 * 3600)
+            return { word: "Bereit", col: cInk, sub: "Abkühlen beendet nach " + dur(lc.s) + (lc.to && lc.to[0] !== null ? ", Pulverbett " + Api.de(lc.to[0], 0) + " °C" : "") }
         return { word: "Bereit", col: cInk, sub: s.demo ? "Demo-Kit, simuliert" : (s.central ? "Central verbunden" : "Bereit für einen Job") }
     }
     // Temperatur: pulverweiß im Sollbereich, orange nur solange der Kit noch aufheizt
@@ -545,7 +555,7 @@ Window {
                     visible: win.st.printing === true
                     x: 12; width: parent.width - 24; height: 3; radius: 1.5; anchors.bottom: parent.bottom; color: win.cEdge
                     Rectangle {
-                        height: parent.height; radius: 1.5; color: win.cBlue
+                        height: parent.height; radius: 1.5; color: win.st.state === 9 ? win.cMut : win.cBlue
                         width: parent.width * (win.st.percent > 0 ? win.st.percent / 100 : 0)
                         Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
                     }
@@ -617,14 +627,15 @@ Window {
                         spacing: 10; width: parent.width
                         Panel {
                             width: (parent.width - 10) / 2; height: 60
-                            Lbl { x: 14; y: 9; text: "Läuft seit" }
+                            Lbl { x: 14; y: 9; text: win.st.state === 9 ? "Belichtet in" : "Läuft seit" }
                             Text { x: 14; y: 28; text: Api.hms(win.st.elapsed_s); color: win.cInk; font.family: win.fontName; font.pixelSize: 19; font.weight: Font.Medium }
                         }
                         Panel {
                             width: (parent.width - 10) / 2; height: 60
-                            Lbl { x: 14; y: 9; text: "Fertig ca." }
+                            Lbl { x: 14; y: 9; text: win.st.state === 9 ? "Kühlt seit" : "Fertig ca." }
                             Text { x: 14; y: 28; color: win.cInk; font.family: win.fontName; font.pixelSize: 19; font.weight: Font.Medium
                                 text: {
+                                    if (win.st.state === 9) return win.st.cool_since ? win.dur(Date.now() / 1000 - win.st.cool_since) : "—"
                                     if (!(win.st.percent > 0)) return "—"
                                     var d = new Date(Date.now() + win.st.elapsed_s * (100 - win.st.percent) / win.st.percent * 1000)
                                     return d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2)
