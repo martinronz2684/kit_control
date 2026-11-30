@@ -13,12 +13,23 @@ Card {
     implicitHeight: col.implicitHeight + 28
 
     function cur(a) { return sc && sc[a] !== undefined && sc[a] !== null ? Number(sc[a]) : 0 }
+    // Die Messwerte gehören zur Skalierung, mit der das Teil gedruckt wurde. Sie wird beim ersten Eintippen
+    // festgehalten – sonst rechnet die Karte nach „Auf den Kit schreiben“ die neue Skalierung ein zweites Mal ein.
+    property var base: null
+    property string written: ""
+    function baseOf(a) { return base ? Number(base[a]) : cur(a) }
+    function measuring() {
+        if (base === null && (ix.text !== "" || iy.text !== "" || iz.text !== ""))
+            base = { x: cur("x"), y: cur("y"), z: cur("z") }
+        if (ix.text === "" && iy.text === "" && iz.text === "") base = null
+        if (ix.text !== "" || iy.text !== "" || iz.text !== "") written = ""
+    }
     function num(t) { var v = Number(String(t).replace(",", ".")); return isFinite(v) ? v : NaN }
     // wie Central „Calculate“: (aktueller Faktor × Soll / Ist − 1) × 100
     function calc(a, soll, ist) {
         var s = num(soll), i = num(ist)
         if (!(s > 0) || !(i > 0)) return NaN
-        return ((1 + cur(a) / 100) * s / i - 1) * 100
+        return ((1 + baseOf(a) / 100) * s / i - 1) * 100
     }
     function fmt(v) { return isNaN(v) ? "–" : (v >= 0 ? "+" : "") + v.toFixed(2).replace(".", ",") + " %" }
     property var res: [calc("x", sx.text, ix.text), calc("y", sy.text, iy.text), calc("z", sz.text, iz.text)]
@@ -53,16 +64,26 @@ Card {
             Text { text: "neu"; color: win.cMut; font.pixelSize: 11; Layout.preferredWidth: 70 }
             Text { text: "X"; color: win.cInk; font.pixelSize: 13 }
             KField { id: sx; text: "40"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-            KField { id: ix; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "gemessen" }
+            KField { id: ix; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "gemessen"; onTextChanged: cc.measuring() }
             Text { text: fmt(res[0]); color: win.cInk; font.pixelSize: 12; Layout.preferredWidth: 70 }
             Text { text: "Y"; color: win.cInk; font.pixelSize: 13 }
             KField { id: sy; text: "40"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-            KField { id: iy; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "gemessen" }
+            KField { id: iy; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "gemessen"; onTextChanged: cc.measuring() }
             Text { text: fmt(res[1]); color: win.cInk; font.pixelSize: 12; Layout.preferredWidth: 70 }
             Text { text: "Z"; color: win.cInk; font.pixelSize: 13 }
             KField { id: sz; text: "5"; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-            KField { id: iz; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "gemessen" }
+            KField { id: iz; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "gemessen"; onTextChanged: cc.measuring() }
             Text { text: fmt(res[2]); color: win.cInk; font.pixelSize: 12; Layout.preferredWidth: 70 }
+        }
+        Body {
+            visible: cc.base !== null
+            Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
+            text: win.t("Gerechnet mit der Skalierung beim Druck: X ") + fmt(cc.baseOf("x")) + " · Y " + fmt(cc.baseOf("y")) + " · Z " + fmt(cc.baseOf("z"))
+        }
+        Body {
+            visible: cc.written !== ""
+            Layout.fillWidth: true; font.pixelSize: 12; color: win.cOk
+            text: cc.written
         }
         Body {
             visible: cc.tooBig
@@ -74,10 +95,16 @@ Card {
             kind: "pri"
             Layout.fillWidth: true
             enabled: cc.ready && cc.anyNew && !cc.tooBig
-            onClicked: backend.cmd({ cmd: "scaling",
-                                     x: isNaN(res[0]) ? cur("x") : Math.round(res[0] * 100) / 100,
-                                     y: isNaN(res[1]) ? cur("y") : Math.round(res[1] * 100) / 100,
-                                     z: isNaN(res[2]) ? cur("z") : Math.round(res[2] * 100) / 100 })
+            onClicked: {
+                var v = { x: isNaN(res[0]) ? cur("x") : Math.round(res[0] * 100) / 100,
+                          y: isNaN(res[1]) ? cur("y") : Math.round(res[1] * 100) / 100,
+                          z: isNaN(res[2]) ? cur("z") : Math.round(res[2] * 100) / 100 }
+                backend.cmd({ cmd: "scaling", x: v.x, y: v.y, z: v.z })
+                // Messwerte gehören zum alten Druck: leeren, damit nichts doppelt eingerechnet wird
+                ix.text = ""; iy.text = ""; iz.text = ""
+                cc.written = win.t("Geschrieben: X ") + fmt(v.x) + " · Y " + fmt(v.y) + " · Z " + fmt(v.z)
+                           + win.t(". Für die nächste Kontrolle ein neues Kalibrierteil drucken und messen.")
+            }
         }
         KButton { text: win.t("Kalibrierteil zum Drucken hinzufügen"); kind: "ghost"; Layout.fillWidth: true; onClicked: backend.addCalibrationPart() }
     }

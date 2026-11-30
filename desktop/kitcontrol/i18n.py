@@ -206,7 +206,10 @@ EN: dict[str, str] = {
     "Kalibrierteil außen messen (mm) – Nut zeigt nach hinten (Y)": "Measure the calibration part outside (mm) – the groove points to the back (Y)",
     "Soll": "Target", "Ist": "Actual",
     "Mehr als ±5 % – das erlaubt auch Central nicht. Bitte mechanisch nachjustieren.": "More than ±5 % – Central does not allow this either. Please readjust mechanically.",
-    "Auf den Kit schreiben": "Write to the Kit", "Kalibrierteil zum Drucken hinzufügen": "Add calibration part for printing",
+    "Auf den Kit schreiben": "Write to the Kit",
+    "Gerechnet mit der Skalierung beim Druck: X ": "Calculated with the scaling at print time: X ",
+    "Geschrieben: X ": "Written: X ",
+    ". Für die nächste Kontrolle ein neues Kalibrierteil drucken und messen.": ". For the next check, print and measure a new calibration part.", "Kalibrierteil zum Drucken hinzufügen": "Add calibration part for printing",
     # Vorschau
     "Slicen läuft …": "Slicing …", "Slicen fehlgeschlagen": "Slicing failed", "Noch nicht geslict": "Not sliced yet",
     "Mit „Slicen“ entsteht die Druckdatei – danach lassen sich alle Schichten durchblättern.": "“Slice” creates the print file – afterwards you can browse all layers.",
