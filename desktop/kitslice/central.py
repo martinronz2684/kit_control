@@ -583,6 +583,13 @@ def _repair_on_plane(t: np.ndarray, m: _Mesh, c, res: dict) -> None:
     base = np.unique(kr[near])
     ks = np.unique(np.concatenate([base - 1, base, base + 1])) if len(base) else base
     ks = [int(k) for k in ks if 0 <= k <= max(top, 0)]
+    # Umrisse, die sich selbst kreuzen, sind immer falsch verbunden (Centrals Knotenfolge an einer Ecke):
+    # Ihr Versatz läge teils außerhalb des Teils. Solche Schichten auf jeden Fall robust nachschneiden.
+    from kitslice.polygon import _crossings
+    crossed = {k for k, loops in res.items()
+               if any(len(lp) >= 4 and _crossings(np.asarray(lp, dtype=np.float64), np.asarray(lp, dtype=np.float64), same=True)
+                      for lp in loops)}
+    ks = sorted(set(ks) | crossed)
     if not ks:
         return
     from kitslice.slicer import _section
@@ -600,14 +607,17 @@ def _repair_on_plane(t: np.ndarray, m: _Mesh, c, res: dict) -> None:
         up, down = sides
         # Liegt eine flache Fläche genau auf der Ebene, unterscheiden sich beide Seiten – dort zeichnet Central
         # absichtlich die Fläche mit (siehe CentralRulesTest); nur reparieren, wenn beide Seiten übereinstimmen
-        if not up or len(up) != len(down):
+        if not up:
             continue
         a_up, a_dn = sum(abs(_area(lp)) for lp in up), sum(abs(_area(lp)) for lp in down)
-        if abs(a_up - a_dn) > 0.01 * a_up + 0.02:
+        same_area = abs(a_up - a_dn) <= 0.01 * a_up + 0.02
+        # Bei sich kreuzenden Umrissen genügt gleiche Fläche: oben und unten dürfen sich dann in der Zahl der
+        # Ringe unterscheiden (sich berührende Wände ergeben je nach Seite einen oder zwei Ringe)
+        if not same_area or (len(up) != len(down) and k not in crossed):
             continue
         robust = up
         cur = res.get(k, [])
         a_r = sum(abs(_area(lp)) for lp in robust)
         a_c = sum(abs(_area(lp)) for lp in cur)
-        if len(cur) != len(robust) or abs(a_c - a_r) > 0.02 * a_r + 0.05:
+        if k in crossed or len(cur) != len(robust) or abs(a_c - a_r) > 0.02 * a_r + 0.05:
             res[k] = [np.asarray(lp, dtype=np.float64) for lp in robust]

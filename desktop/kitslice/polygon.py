@@ -106,13 +106,38 @@ def _dedupe(p: np.ndarray, eps: float = 1e-7) -> np.ndarray:
     return p[keep]
 
 
+def _clean_micro(p: np.ndarray, eps: float = 1e-3) -> np.ndarray:
+    """Winzige Kanten (< 1 µm) und Spitzen, an denen der Rand auf sich selbst zurückläuft, entfernen.
+    Solche Reste entstehen beim Schneiden an fast zusammenfallenden Eckpunkten; ihre Normalen zeigen in
+    beliebige Richtungen, und der Versatz zöge dort eine Spitze nach außen."""
+    for _ in range(4):
+        n = len(p)
+        if n < 4:
+            return p
+        d = np.hypot(*(_nx(p) - p).T)
+        keep = d >= eps
+        if not keep.all():
+            p = p[keep]
+            continue
+        a, b = p - _pv(p), _nx(p) - p                     # einlaufende und auslaufende Kante je Punkt
+        la, lb = np.hypot(*a.T), np.hypot(*b.T)
+        cos = np.einsum("ij,ij->i", a, b) / np.maximum(la * lb, 1e-30)
+        spike = cos < -0.9999
+        if not spike.any():
+            return p
+        p = p[~spike]
+    return p
+
+
 def offset_loop(p: np.ndarray, d: float, miter: float = 4.0):
     """Ein ausgerichtetes Polygon um d mm zum Material hin versetzen (d > 0 = nach innen).
     Kanten, die durch den Versatz verschwinden würden (Richtung kehrt sich um), werden entfernt und neu
     gerechnet. Liefert None, wenn vom Polygon nichts übrig bleibt."""
     if d == 0:
         return p.copy()
-    p = p.copy()
+    p = _clean_micro(p.copy())
+    if len(p) < 3:
+        return None
     p0 = p.copy()
     a0 = area(p)
     # schnelle Absage: viel zu dünn für den Versatz (2·Fläche/Umfang ~ Inkreisradius)

@@ -485,3 +485,39 @@ class ThinWallOffsetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MicroSpikeOffsetTest(unittest.TestCase):
+    """Fast zusammenfallende Eckpunkte (Zickzack im Bereich von 1/100 µm) aus dem Schnitt dürfen beim Versatz
+    keine Spitze nach außen ziehen (gesehen im Projekt indx_docks, Schicht 174)."""
+
+    def test_offset_stays_inside(self):
+        from kitslice import polygon as G
+        p = np.array([[5, 9], [-1, 9], [-1, 1.34], [0, 0], [-1.478e-5, -2.289e-5], [1.478e-5, -4.816e-5],
+                      [0.2215, -0.1485], [5, -2]], dtype=float)
+        p = G.orient([p])[0]
+        q = G.offset_loop(p, 0.2)
+        self.assertIsNotNone(q)
+        self.assertEqual(len(G._crossings(q, q, same=True)), 0)
+        self.assertTrue((G._winding(q, [p]) > 0).all())
+
+
+class SelfCrossingSectionTest(unittest.TestCase):
+    """Ein Umriss, der sich selbst kreuzt, ist falsch verbunden: Die Schicht wird robust nachgeschnitten,
+    auch wenn sie nicht auf einer Ebene mit Eckpunkten liegt (gesehen in indx_docks, Schicht 125)."""
+
+    def test_crossed_loop_is_replaced(self):
+        from kitslice import central as C
+        from kitslice import polygon as G
+        v = np.array([[x, y, z] for x in (0, 10) for y in (0, 10) for z in (0, 5.05)], float)
+        f = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6),
+             (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+        t = v[np.array(f)].astype(np.float32)
+        m = C._Mesh(t.astype(np.float64))
+        bow = np.array([[0, 0], [10, 10], [10, 0], [0, 10]], float)      # Schleife über Kreuz
+        res = {20: [bow]}
+        C._repair_on_plane(t.astype(np.float64), m, 0.1, res)
+        loops = res[20]
+        self.assertEqual(len(loops), 1)
+        self.assertEqual(len(G._crossings(loops[0], loops[0], same=True)), 0)
+        self.assertAlmostEqual(abs(G.area(loops[0])), 100.0, delta=0.5)
