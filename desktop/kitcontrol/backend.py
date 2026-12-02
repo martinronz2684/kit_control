@@ -982,6 +982,68 @@ class Backend(QObject):
         self.message.emit("Kopplung an diesem PC vergessen – am Kit unter System → Gekoppelte Geräte entfernen", "info")
         self.connectHost(self._host)
 
+    # -- Prusa Connect ------------------------------------------------------------------
+    # Der Kit meldet sich selbst bei Connect an (kitd/connect.py); hier nur die zwei Dateien hinschicken,
+    # die Connect unter „Drucker hinzufügen“ anbietet, und den Stand anzeigen.
+    connectChanged = Signal()
+
+    @Property("QVariant", notify=connectChanged)
+    def connectInfo(self):
+        return getattr(self, "_connect", {}) or {}
+
+    @Slot()
+    def refreshConnect(self):
+        host = self._host
+
+        def run():
+            try:
+                c = Pi(host, timeout=6).connect_info()
+            except Exception:
+                c = {}
+            self._connect = c if isinstance(c, dict) else {}
+            self.connectChanged.emit()
+        if host:
+            threading.Thread(target=run, daemon=True).start()
+
+    @Slot("QVariant")
+    def uploadConnect(self, urls):
+        ini = der = None
+        for u in list(urls or []):
+            p = _path(u)
+            try:
+                data = open(p, "rb").read()
+            except OSError as e:
+                self.message.emit(f"{p} nicht lesbar: {e}", "error")
+                return
+            if p.lower().endswith(".ini"):
+                ini = data.decode("utf-8", "replace")
+            else:
+                der = data
+        if ini is None:
+            self.message.emit("prusa_printer_settings.ini mit auswählen (Strg-Klick: ini und connect.der zusammen)", "error")
+            return
+        host = self._host
+        if not host or not self._connected:
+            self.message.emit("Kein Kit verbunden", "error")
+            return
+
+        def run():
+            try:
+                r = Pi(host, timeout=15).set_connect(ini, der)
+            except NotPaired:
+                r = {"ok": False, "error": "Nicht gekoppelt"}
+            except Exception as e:
+                r = {"ok": False, "error": str(e)}
+            if r.get("ok"):
+                self.message.emit(f"Prusa Connect am Kit eingerichtet ({r.get('host')}:{r.get('port')}) – "
+                                  "der Kit zeigt jetzt einen Code für „Drucker hinzufügen“", "ok")
+            elif "not found" in str(r.get("error", "")):
+                self.message.emit("Das Kit Control am Pi kennt Prusa Connect noch nicht – bitte am Pi updaten", "error")
+            else:
+                self.message.emit("Prusa Connect nicht eingerichtet: " + str(r.get("error", "")), "error")
+            self.refreshConnect()
+        threading.Thread(target=run, daemon=True).start()
+
     # -- Laserkorrektur ---------------------------------------------------------------
     # Werte liegen auf dem Pi (er rechnet jeden Job beim Übertragen um); hier anzeigen, aus Scans des
     # Kalibriermusters auswerten (kitslice/lasercal.py) und zum Pi schicken.

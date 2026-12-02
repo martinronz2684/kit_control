@@ -111,6 +111,29 @@ class PairingHttpTest(unittest.TestCase):
         with self.assertRaises(net.NotPaired):
             self.pi.state()
 
+    def test_prusa_connect_files_from_pc(self):
+        """Die PC-App schickt prusa_printer_settings.ini und connect.der; nur gekoppelt, Dateien werden geprüft."""
+        from kitd.connect import Connect
+        with self.assertRaises(net.NotPaired):
+            self.pi.set_connect("[service::connect]\nhostname = 10.0.0.30\n", None)
+        self._pair()
+        old = server.CONNECT
+        server.CONNECT = Connect(server.WORKER, tempfile.mkdtemp(), "KIT-T", "0.2")   # Thread läuft nicht
+        try:
+            der_path = os.path.join(os.path.dirname(__file__), "data", "connect-test-ca.der")
+            der = open(der_path, "rb").read()
+            ini = "[service::connect]\nhostname = 10.0.0.30\nport = 8443\ntls = 1\ncustom_cert = 1\n"
+            r = self.pi.set_connect(ini, None)
+            self.assertFalse(r["ok"])                               # custom_cert ohne Zertifikat
+            r = self.pi.set_connect(ini, der)
+            self.assertTrue(r["ok"], r)
+            self.assertEqual((r["host"], r["port"]), ("10.0.0.30", 8443))
+            info = self.pi.connect_info()
+            self.assertTrue(info["configured"])
+            self.assertEqual(info["server"], "10.0.0.30:8443")
+        finally:
+            server.CONNECT = old
+
     def test_wrong_code_and_lockout(self):
         self.pi.pair_start("PC")
         code = server.PAIR.pending()["code"]

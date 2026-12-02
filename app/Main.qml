@@ -708,7 +708,7 @@ Window {
                         Lbl {
                             width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 14
                             text: !connectPage.c.configured
-                                  ? "USB-Stick mit prusa_printer_settings.ini (und bei eigenem Zertifikat connect.der) einstecken – die Dateien bietet Connect unter „Drucker hinzufügen“ an – und „Vom USB-Stick laden“ tippen."
+                                  ? "Am PC in Kit Control unter Einstellungen → Prusa Connect die Dateien prusa_printer_settings.ini und connect.der an den Kit schicken (Connect bietet sie unter „Drucker hinzufügen“ an). Oder beide auf einen USB-Stick legen und „Vom USB-Stick laden“ tippen."
                                   : connectPage.c.state === "code" ? "In Connect den Kit unter „Drucker hinzufügen“ mit diesem Code bestätigen."
                                   : connectPage.c.state === "error" ? (connectPage.c.error || "")
                                   : connectPage.c.state === "connected" ? "Connect zeigt Zustand, Temperaturen und Fortschritt. Aus Connect lässt sich ein Druck nur stoppen, nicht starten."
@@ -721,7 +721,7 @@ Window {
                 Row {
                     anchors.bottom: parent.bottom; spacing: 8; width: parent.width
                     KButton {
-                        width: (parent.width - 16) / 3; height: 52; kind: connectPage.c.configured ? "" : "pri"; text: "Vom USB-Stick laden"
+                        width: (parent.width - 16) / 3; height: 52; text: "Vom USB-Stick laden"
                         onClicked: { connectPage.msg = "Lese USB-Stick …"
                             Api.cmd({ cmd: "connect_usb" }, function (r) {
                                 connectPage.msg = r && r.ok ? "Übernommen: " + r.host + ":" + r.port : (r && r.error) || "Fehlgeschlagen" }) }
