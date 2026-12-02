@@ -226,6 +226,21 @@ Popup {
                     text: win.t("Dateien an den Kit schicken …"); Layout.fillWidth: true
                     kind: parent.ci.configured ? "" : "pri"; enabled: backend.connected; onClicked: connectDlg.open()
                 }
+                Body {
+                    Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
+                    text: win.t("Mit dem Modul „Sintratec Kit“ in Connect Local: Adresse des Kits und diesen Schlüssel dort eintragen. Ein neuer Schlüssel ersetzt den alten.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    KField {
+                        id: modKey; Layout.fillWidth: true; readOnly: true
+                        text: backend.connectModuleKey; placeholderText: win.t("noch kein Schlüssel")
+                    }
+                    KButton {
+                        text: modKey.text ? win.t("Kopieren") : win.t("Schlüssel erzeugen"); enabled: backend.connected
+                        onClicked: if (modKey.text) { modKey.selectAll(); modKey.copy() } else backend.makeConnectModuleKey()
+                    }
+                }
             }
 
             // Kopplung

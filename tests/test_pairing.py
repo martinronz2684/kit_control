@@ -134,6 +134,26 @@ class PairingHttpTest(unittest.TestCase):
         finally:
             server.CONNECT = old
 
+    def test_connect_module_key_reads_state_and_stops_only(self):
+        """Schlüssel fürs Prusa-Connect-Modul: Zustand lesen und anhalten ja, sonst nichts; neuer ersetzt alten."""
+        self._pair()
+        key = self.pi.connect_module_key()
+        cid, hexkey = key.split(".")
+        mod = net.Pi("127.0.0.1", self.port, timeout=5)
+        net.AUTH["127.0.0.1"], pc = {"client_id": cid, "key": hexkey}, net.AUTH["127.0.0.1"]
+        try:
+            self.assertIn("state", mod.state())
+            self.assertNotIn("pair_required", mod.cmd({"cmd": "abort_print"}))
+            self.assertTrue(mod.cmd({"cmd": "warmup", "on": True}).get("pair_required"))
+            with self.assertRaises(net.NotPaired):
+                mod.jobs()
+            with self.assertRaises(net.NotPaired):
+                mod.connect_module_key()                       # kann sich keinen neuen Schlüssel holen
+        finally:
+            net.AUTH["127.0.0.1"] = pc
+        self.pi.connect_module_key()
+        self.assertNotIn(cid, [c["id"] for c in server.PAIR.clients()])
+
     def test_wrong_code_and_lockout(self):
         self.pi.pair_start("PC")
         code = server.PAIR.pending()["code"]

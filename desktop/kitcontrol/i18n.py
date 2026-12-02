@@ -220,6 +220,8 @@ EN: dict[str, str] = {
     "Keine Verbindung zu ": "No connection to ",
     "Verbinde mit ": "Connecting to ",
     "Dateien an den Kit schicken …": "Send files to the Kit …",
+    "Mit dem Modul „Sintratec Kit“ in Connect Local: Adresse des Kits und diesen Schlüssel dort eintragen. Ein neuer Schlüssel ersetzt den alten.": "With the “Sintratec Kit” module in Connect Local: enter the Kit's address and this key there. A new key replaces the old one.",
+    "noch kein Schlüssel": "no key yet", "Kopieren": "Copy", "Schlüssel erzeugen": "Create key",
     "Gesperrt: Kit Control ist nicht verbunden.": "Locked: Kit Control is not connected.",
     "Gesperrt: Der Pi hat keine Verbindung zum Kit.": "Locked: the Pi has no connection to the Kit.",
     "Gesperrt: Der Kit kühlt noch ab. Sobald er „Bereit“ meldet, lässt sich die Skalierung setzen.": "Locked: the Kit is still cooling down. Once it reports “Ready”, the scaling can be set.",

@@ -204,6 +204,13 @@ class Pi:
         body = {"ini": ini, "der": base64.b64encode(der).decode() if der else ""}
         return self._call("POST", "/api/connect", json.dumps(body).encode(), {"Content-Type": "application/json"})
 
+    def connect_module_key(self) -> str:
+        """Neuer Schlüssel für das Prusa-Connect-Modul („Nummer.Schlüssel“); der alte gilt dann nicht mehr."""
+        r = self._call("POST", "/api/connect", b'{"module_key": true}', {"Content-Type": "application/json"})
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error", "Kein Schlüssel"))
+        return f"{r['client_id']}.{r['key']}"
+
     def events(self):
         """Zustände als Generator (blockiert; in einem eigenen Thread verwenden)."""
         try:

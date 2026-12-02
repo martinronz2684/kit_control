@@ -57,6 +57,7 @@ LOCAL_ONLY = {"pc_link", "update_check", "update_start", "wifi_connect", "wifi_d
               "compensation_reset", "compensation_enable", "connect_usb", "connect_remove", "connect_reregister"}
 # Was der PC auch während eines Drucks darf: nur anhalten
 STOP_CMDS = {"abort_print", "stop_sintering", "job_cancel"}
+from kitd.pairing import LIMITED as LIMITED_KINDS  # noqa: E402
 
 
 def _cfg_file() -> str:
@@ -777,10 +778,13 @@ class Handler(BaseHTTPRequestHandler):
         """Einstellungen vom PC: {"ini": Text, "der": Base64 oder leer} – wie der USB-Stick beim Prusa-Drucker."""
         import base64
         from kitd.connect import ConfigError
-        if not CONNECT:
-            return self._json({"ok": False, "error": "Prusa Connect ist ausgeschaltet"})
         try:
             req = json.loads(body or b"{}")
+            if req.get("module_key"):              # Schlüssel für das Prusa-Connect-Modul (ersetzt den alten)
+                return self._json({"ok": True, "device_id": PAIR.device_id,
+                                   **PAIR.add_key("Prusa Connect", "connect", self.client_address[0])})
+            if not CONNECT:
+                return self._json({"ok": False, "error": "Prusa Connect ist ausgeschaltet"})
             der = base64.b64decode(req["der"]) if req.get("der") else None
             return self._json({"ok": True, **CONNECT.install(str(req["ini"]), der)})
         except (ValueError, KeyError, TypeError, ConfigError) as e:
@@ -833,7 +837,20 @@ class Handler(BaseHTTPRequestHandler):
                 return None
         except ImportError:
             pass
-        return PAIR.verify(self.command, self.path, self.headers, body, peer)
+        cid = PAIR.verify(self.command, self.path, self.headers, body, peer)
+        if cid and PAIR.kind(cid) in LIMITED_KINDS and not self._limited_ok(body):
+            return None
+        return cid
+
+    def _limited_ok(self, body) -> bool:
+        """Prusa-Connect-Modul: nur Zustand lesen und anhalten."""
+        path0 = self.path.split("?")[0]
+        if self.command == "GET":
+            return path0 == "/api/state"
+        try:
+            return path0 == "/api/cmd" and json.loads(body or b"{}").get("cmd") in STOP_CMDS
+        except (ValueError, AttributeError):
+            return False
 
     def _deny(self):
         REJECTED.update(peer=self.client_address[0], ts=time.time(), what="pc")

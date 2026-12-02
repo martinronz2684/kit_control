@@ -1005,6 +1005,29 @@ class Backend(QObject):
         if host:
             threading.Thread(target=run, daemon=True).start()
 
+    @Property(str, notify=connectChanged)
+    def connectModuleKey(self):
+        return getattr(self, "_connect_key", "")
+
+    @Slot()
+    def makeConnectModuleKey(self):
+        """Schlüssel für das Sintratec-Kit-Modul in Prusa Connect Local (ersetzt den alten am Kit)."""
+        host = self._host
+        if not host or not self._connected:
+            self.message.emit("Kein Kit verbunden", "error")
+            return
+
+        def run():
+            try:
+                self._connect_key = Pi(host, timeout=8).connect_module_key()
+                self.message.emit(f"Schlüssel erzeugt – mit der Adresse {host} ins Modul in Prusa Connect eintragen", "ok")
+            except Exception as e:
+                self._connect_key = ""
+                self.message.emit("Kein Schlüssel: " + ("Das Kit Control am Pi braucht ein Update"
+                                                        if "not found" in str(e) else str(e)), "error")
+            self.connectChanged.emit()
+        threading.Thread(target=run, daemon=True).start()
+
     @Slot("QVariant")
     def uploadConnect(self, urls):
         ini = der = None

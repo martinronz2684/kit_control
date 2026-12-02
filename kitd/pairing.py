@@ -21,7 +21,9 @@ REQUEST_TTL_S = 120          # so lange gilt ein Code
 MAX_TRIES = 5                # falsche Codes je Anfrage
 REJECT_COOLDOWN_S = 600      # nach „Ablehnen“ am Display: so lange keine neue Anfrage von dort
 FAIL_COOLDOWN_S = 60         # nach zu vielen falschen Codes
-KINDS = {"pc": "Kit Control", "phone": "Handy", "central": "Central"}
+KINDS = {"pc": "Kit Control", "phone": "Handy", "central": "Central", "connect": "Prusa Connect"}
+# Darf nur Zustand lesen und anhalten (Schlüssel für das Prusa-Connect-Modul, ohne Code-Kopplung)
+LIMITED = {"connect"}
 _QUERY_AUTH = re.compile(r"[?&]kc=")
 
 
@@ -130,6 +132,20 @@ class Pairing:
             print(f"Gekoppelt: {r['name']} ({KINDS[r['kind']]}, {peer})", flush=True)
             return {"client_id": cid, "mac": auth.mac(bytes.fromhex(self.data["clients"][cid]["key"]), "server", cid),
                     "device_id": self.device_id}
+
+    def add_key(self, name: str, kind: str, peer: str = "") -> dict:
+        """Schlüssel ohne Code-Kopplung – für Geräte, die keinen Code eingeben können. Ersetzt den alten dieser Art."""
+        now = int(time.time())
+        with self.lock:
+            self.data["clients"] = {c: v for c, v in self.data["clients"].items() if v.get("kind") != kind}
+            cid, key = secrets.token_hex(8), secrets.token_hex(32)
+            self.data["clients"][cid] = {"name": name, "kind": kind, "key": key, "created": now, "last_seen": 0,
+                                         "peer": peer}
+            self._write()
+        return {"client_id": cid, "key": key}
+
+    def kind(self, cid: str) -> str:
+        return (self.data["clients"].get(str(cid)) or {}).get("kind", "pc")
 
     def cancel(self) -> bool:
         """„Ablehnen“ am Display: Anfrage verwerfen, Gerät eine Weile sperren."""
