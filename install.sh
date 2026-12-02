@@ -63,7 +63,7 @@ rfkill unblock wifi 2>/dev/null || true
 
 echo "== Neustart/Ausschalten aus der Oberfläche erlauben"
 cat > /etc/sudoers.d/kit-controller <<'EOF'
-kit ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl start --no-block kit-update.service, /usr/local/sbin/kit-update --check, /opt/kit-controller/system/kit-pclink.sh wlan, /opt/kit-controller/system/kit-pclink.sh usb
+kit ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl start --no-block kit-update.service, /usr/local/sbin/kit-update --check, /opt/kit-controller/system/kit-pclink.sh wlan, /opt/kit-controller/system/kit-pclink.sh usb, /opt/kit-controller/system/kit-usb.sh
 EOF
 chmod 440 /etc/sudoers.d/kit-controller
 
