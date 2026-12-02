@@ -727,12 +727,12 @@ Window {
                                 connectPage.msg = r && r.ok ? "Übernommen: " + r.host + ":" + r.port : (r && r.error) || "Fehlgeschlagen" }) }
                     }
                     KButton {
-                        width: (parent.width - 16) / 3; height: 52; enabled: connectPage.c.configured; text: "Neu anmelden"
+                        width: (parent.width - 16) / 3; height: 52; ok: connectPage.c.configured === true; text: "Neu anmelden"
                         onClicked: win.ask("Neu anmelden?", "Der Kit vergisst seinen Connect-Schlüssel und meldet sich mit einem neuen Code an.",
                                            function () { win.send({ cmd: "connect_reregister" }) })
                     }
                     KButton {
-                        width: (parent.width - 16) / 3; height: 52; kind: "red"; enabled: connectPage.c.configured; text: "Entfernen …"
+                        width: (parent.width - 16) / 3; height: 52; kind: "red"; ok: connectPage.c.configured === true; text: "Entfernen …"
                         onClicked: win.ask("Prusa Connect entfernen?", "Einstellungen, Zertifikat und Schlüssel werden vom Kit gelöscht.",
                                            function () { win.send({ cmd: "connect_remove" }, function () { connectPage.msg = "" }) })
                     }
