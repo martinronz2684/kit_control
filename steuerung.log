@@ -1,0 +1,15 @@
+qt.qml.propertyCache.append: Member data of the object TempChart_QMLTYPE_76 overrides a member of the base object. Consider renaming it or adding final or override specifier
+file:///home/runner/work/kit_control/kit_control/desktop/kitcontrol/qml/PlacePage.qml:20:5: QML Shortcut: Shortcut: Only binding to one of multiple key bindings associated with 11. Use 'sequences: [ <key> ]' to bind to all of them.
+Unexpected condition met: "QSGRendererInterface::isApiRhiBased(rif->graphicsApi())" in file /home/qt/work/qt/qtquick3d/src/quick3d/qquick3dviewport.cpp, line 561
+The Qt Quick scene is using a rendering method that is not based on QRhi and a 3D graphics API. Qt Quick 3D is not functional in such an environment. The View3D item is not going to display anything.
+STEUERUNG verbunden, remote_control=True, Kit-Zustand 1
+STEUERUNG „Aufheizen“: enabled=True bei 1114,515
+Befehl vom Netz (127.0.0.1): warmup
+STEUERUNG nach „Aufheizen“: Pi bekam [{'cmd': 'warmup', 'on': True}] → [{'ok': True}]
+STEUERUNG Kit Control meldet: ['ok: Ausgeführt']
+STEUERUNG Protokoll Pi: ['STEUERUNG „Aufheizen“: enabled=True bei 1114,515', 'Befehl vom Netz (127.0.0.1): warmup', "STEUERUNG nach „Aufheizen“: Pi bekam [{'cmd': 'warmup', 'on': True}] → [{'ok': True}]", "STEUERUNG Kit Control meldet: ['ok: Ausgeführt']"]
+STEUERUNG „Heizen aus“: enabled=True bei 1254,515
+Befehl vom Netz (127.0.0.1): warmup
+STEUERUNG nach „Heizen aus“: Pi bekam [{'cmd': 'warmup', 'on': True}, {'cmd': 'warmup', 'on': False}] → [{'ok': True}, {'ok': True}]
+STEUERUNG Kit Control meldet: ['ok: Ausgeführt', 'ok: Ausgeführt']
+STEUERUNG Protokoll Pi: ['STEUERUNG „Heizen aus“: enabled=True bei 1254,515', 'Befehl vom Netz (127.0.0.1): warmup', "STEUERUNG nach „Heizen aus“: Pi bekam [{'cmd': 'warmup', 'on': True}, {'cmd': 'warmup', 'on': False}] → [{'ok': True}, {'ok': True}]", "STEUERUNG Kit Control meldet: ['ok: Ausgeführt', 'ok: Ausgeführt']"]
