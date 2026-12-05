@@ -25,6 +25,13 @@ def _path(u) -> str:
     return QUrl(s).toLocalFile() if s.startswith("file:") else s
 
 
+def _js(v):
+    """JS-Werte aus QML (neuere PySide6 geben QJSValue statt dict/list) in einfache Python-Werte."""
+    if hasattr(v, "toVariant"):
+        v = v.toVariant()
+    return v
+
+
 class Backend(QObject):
     partsChanged = Signal()
     profilesChanged = Signal()
@@ -297,7 +304,7 @@ class Backend(QObject):
 
     @Slot("QVariantList")
     def selectIndices(self, idx):
-        self.core.select_many(idx)
+        self.core.select_many(_js(idx))
         self.partsChanged.emit()
 
     @Slot()
@@ -367,6 +374,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def addUrls(self, urls):
+        urls = _js(urls)
         paths = [_path(u) for u in (urls or [])]
         kcp = [p for p in paths if p.lower().endswith(".kcp")]
         if kcp:                                             # Projekt hineingezogen: öffnen
@@ -440,6 +448,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def autoPack(self, opts):
+        opts = _js(opts)
         o = dict(opts or {})
 
         def fn(prog, cancel):
@@ -521,6 +530,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def saveProject(self, url):
+        url = _js(url)
         try:
             p = _path(url)
             if not p.lower().endswith(".kcp"):
@@ -539,6 +549,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def loadProject(self, url):
+        url = _js(url)
         try:
             self.core.load_project(_path(url))
             self.profilesChanged.emit()
@@ -549,6 +560,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def exportStl(self, url):
+        url = _js(url)
         try:
             p = _path(url)
             if not p.lower().endswith(".stl"):
@@ -583,6 +595,7 @@ class Backend(QObject):
     @Slot("QVariant", result=str)
     def saveProfile(self, p):
         """Liefert eine Fehlermeldung oder einen leeren Text."""
+        p = _js(p)
         try:
             q = dict(p)
             for k in ("temps", "lamps", "shrink_pct"):
@@ -601,6 +614,7 @@ class Backend(QObject):
     @Slot("QVariant", result=str)
     def applyProfile(self, p):
         """Wie saveProfile, aber ohne Meldung (für sofort übernommene Änderungen)."""
+        p = _js(p)
         try:
             q = dict(p)
             for k in ("temps", "lamps", "shrink_pct"):
@@ -643,6 +657,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def importProfile(self, url):
+        url = _js(url)
         try:
             q = PR.import_file(_path(url))
             self.core.set_profile(q["id"])
@@ -739,6 +754,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def saveJob(self, url):
+        url = _js(url)
         try:
             p = _path(url)
             if not p.lower().endswith(".bin"):
@@ -1066,6 +1082,7 @@ class Backend(QObject):
 
     @Slot("QVariant")
     def lcAddScans(self, urls):
+        urls = _js(urls)
         for u in list(urls or []):
             p = _path(u)
             if not p or any(sc["path"] == p for sc in self._lc_scans):
@@ -1331,6 +1348,7 @@ class Backend(QObject):
     @Slot("QVariant")
     def cmd(self, c):
         """Bedienbefehl an den Pi (Heizen, Abbrechen, Pulver …)."""
+        c = _js(c)
         host, c = self._host, dict(c)
 
         def run():
