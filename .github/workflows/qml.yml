@@ -31,6 +31,12 @@ jobs:
         run: |
           pip install -q "PySide6>=6.6" numpy
           timeout 240 python tools/kit-shots.py kitshots || true
+      - name: Kit Control (PC) steuert den Demo-Kit
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          timeout 90 python tools/pc-control-test.py 2>&1 | tee steuerung.log | grep -v "^qt\." | tail -40
+          mkdir -p kitshots && cp pc-steuerung.png steuerung.log kitshots/ 2>/dev/null || true
       - name: Fotos als Artefakt (auch für Zweige)
         uses: actions/upload-artifact@v4
         with:
