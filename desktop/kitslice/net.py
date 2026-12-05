@@ -195,22 +195,6 @@ class Pi:
     def set_compensation(self, comp: dict) -> dict:
         return self._call("POST", "/api/compensation", json.dumps(comp).encode(), {"Content-Type": "application/json"})
 
-    def connect_info(self) -> dict:
-        return self._get("/api/connect")
-
-    def set_connect(self, ini: str, der: bytes | None) -> dict:
-        """Prusa-Connect-Einstellungen zum Kit (prusa_printer_settings.ini, bei eigenem Zertifikat connect.der)."""
-        import base64
-        body = {"ini": ini, "der": base64.b64encode(der).decode() if der else ""}
-        return self._call("POST", "/api/connect", json.dumps(body).encode(), {"Content-Type": "application/json"})
-
-    def connect_module_key(self) -> str:
-        """Neuer Schlüssel für das Prusa-Connect-Modul („Nummer.Schlüssel“); der alte gilt dann nicht mehr."""
-        r = self._call("POST", "/api/connect", b'{"module_key": true}', {"Content-Type": "application/json"})
-        if not r.get("ok"):
-            raise RuntimeError(r.get("error", "Kein Schlüssel"))
-        return f"{r['client_id']}.{r['key']}"
-
     def events(self):
         """Zustände als Generator (blockiert; in einem eigenen Thread verwenden)."""
         try:

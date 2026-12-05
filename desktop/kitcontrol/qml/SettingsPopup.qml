@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 // Einstellungen (Zahnrad unten links): Sprache, idealer Bereich, Anordnen-Vorgaben, Heizstrahler,
 // Laser-Kalibrierung, Druckzeit-Schätzung, Start-Verhalten, Ordner.
@@ -11,15 +10,6 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(600, parent.width - 80)
     height: Math.min(spCol.implicitHeight + 2 * padding, parent.height - 60)
-    onOpened: backend.refreshConnect()
-
-    FileDialog {
-        id: connectDlg
-        title: win.t("prusa_printer_settings.ini und connect.der auswählen")
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [win.t("Prusa-Connect-Dateien (*.ini *.der)"), win.t("Alle Dateien (*)")]
-        onAccepted: backend.uploadConnect(selectedFiles)
-    }
     modal: true
     padding: 22
     background: GlassBg {}
@@ -205,42 +195,6 @@ Popup {
                         : win.t("Am Kit steht alles auf 0 – Jobs gehen unverändert zum Kit.")
                 }
                 KButton { text: win.t("Laserkorrektur öffnen …"); Layout.fillWidth: true; onClicked: win.openLaser() }
-            }
-
-            // Prusa Connect: der Kit meldet sich beim eigenen Connect-Server an
-            ColumnLayout {
-                Layout.fillWidth: true; spacing: 6
-                readonly property var ci: backend.connectInfo || ({})
-                Caption { text: win.t("Prusa Connect") }
-                Body {
-                    Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
-                    text: !backend.connected ? win.t("Den Kit in Prusa Connect (Local) anzeigen. Connect bietet unter „Drucker hinzufügen“ zwei Dateien an – die hier an den Kit schicken.")
-                        : parent.ci.state === undefined ? win.t("Das Kit Control am Pi braucht dafür ein Update.")
-                        : !parent.ci.configured ? win.t("Nicht eingerichtet. prusa_printer_settings.ini und connect.der aus Connect auswählen und an den Kit schicken.")
-                        : parent.ci.state === "connected" ? win.t("Verbunden mit ") + parent.ci.server + win.t(". Connect zeigt Zustand und Fortschritt; stoppen geht von dort, starten nicht.")
-                        : parent.ci.state === "code" ? win.t("Code ") + parent.ci.code + win.t(" – in Connect unter „Drucker hinzufügen“ bestätigen.")
-                        : parent.ci.state === "error" ? win.t("Keine Verbindung zu ") + parent.ci.server + ": " + (parent.ci.error || "")
-                        : win.t("Verbinde mit ") + parent.ci.server + " …"
-                }
-                KButton {
-                    text: win.t("Dateien an den Kit schicken …"); Layout.fillWidth: true
-                    kind: parent.ci.configured ? "" : "pri"; enabled: backend.connected; onClicked: connectDlg.open()
-                }
-                Body {
-                    Layout.fillWidth: true; font.pixelSize: 12; color: win.cMut
-                    text: win.t("Mit dem Modul „Sintratec Kit“ in Connect Local: Adresse des Kits und diesen Schlüssel dort eintragen. Ein neuer Schlüssel ersetzt den alten.")
-                }
-                RowLayout {
-                    Layout.fillWidth: true; spacing: 6
-                    KField {
-                        id: modKey; Layout.fillWidth: true; readOnly: true
-                        text: backend.connectModuleKey; placeholderText: win.t("noch kein Schlüssel")
-                    }
-                    KButton {
-                        text: modKey.text ? win.t("Kopieren") : win.t("Schlüssel erzeugen"); enabled: backend.connected
-                        onClicked: if (modKey.text) { modKey.selectAll(); modKey.copy() } else backend.makeConnectModuleKey()
-                    }
-                }
             }
 
             // Kopplung

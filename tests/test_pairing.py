@@ -111,48 +111,17 @@ class PairingHttpTest(unittest.TestCase):
         with self.assertRaises(net.NotPaired):
             self.pi.state()
 
-    def test_prusa_connect_files_from_pc(self):
-        """Die PC-App schickt prusa_printer_settings.ini und connect.der; nur gekoppelt, Dateien werden geprüft."""
-        from kitd.connect import Connect
-        with self.assertRaises(net.NotPaired):
-            self.pi.set_connect("[service::connect]\nhostname = 10.0.0.30\n", None)
+    def test_diag_shows_commands_and_log(self):
+        """Diagnose ohne SSH: angekommene Befehle mit Ergebnis, Protokollzeilen, Zustand der Steuerung."""
+        from kitd import diag
+        diag.capture()
         self._pair()
-        old = server.CONNECT
-        server.CONNECT = Connect(server.WORKER, tempfile.mkdtemp(), "KIT-T", "0.2")   # Thread läuft nicht
-        try:
-            der_path = os.path.join(os.path.dirname(__file__), "data", "connect-test-ca.der")
-            der = open(der_path, "rb").read()
-            ini = "[service::connect]\nhostname = 10.0.0.30\nport = 8443\ntls = 1\ncustom_cert = 1\n"
-            r = self.pi.set_connect(ini, None)
-            self.assertFalse(r["ok"])                               # custom_cert ohne Zertifikat
-            r = self.pi.set_connect(ini, der)
-            self.assertTrue(r["ok"], r)
-            self.assertEqual((r["host"], r["port"]), ("10.0.0.30", 8443))
-            info = self.pi.connect_info()
-            self.assertTrue(info["configured"])
-            self.assertEqual(info["server"], "10.0.0.30:8443")
-        finally:
-            server.CONNECT = old
-
-    def test_connect_module_key_reads_state_and_stops_only(self):
-        """Schlüssel fürs Prusa-Connect-Modul: Zustand lesen und anhalten ja, sonst nichts; neuer ersetzt alten."""
-        self._pair()
-        key = self.pi.connect_module_key()
-        cid, hexkey = key.split(".")
-        mod = net.Pi("127.0.0.1", self.port, timeout=5)
-        net.AUTH["127.0.0.1"], pc = {"client_id": cid, "key": hexkey}, net.AUTH["127.0.0.1"]
-        try:
-            self.assertIn("state", mod.state())
-            self.assertNotIn("pair_required", mod.cmd({"cmd": "abort_print"}))
-            self.assertTrue(mod.cmd({"cmd": "warmup", "on": True}).get("pair_required"))
-            with self.assertRaises(net.NotPaired):
-                mod.jobs()
-            with self.assertRaises(net.NotPaired):
-                mod.connect_module_key()                       # kann sich keinen neuen Schlüssel holen
-        finally:
-            net.AUTH["127.0.0.1"] = pc
-        self.pi.connect_module_key()
-        self.assertNotIn(cid, [c["id"] for c in server.PAIR.clients()])
+        self.pi.cmd({"cmd": "warmup", "on": True})          # kein Kit im Test: läuft in die Zeitüberschreitung oder Fehler
+        d = self.pi._get("/api/diag")
+        self.assertIn("worker_alive", d)
+        self.assertTrue(any(e["cmd"].get("cmd") == "warmup" for e in d["commands"]) or
+                        any("warmup" in ln for ln in d["log"]))
+        self.assertTrue(any("Befehl vom Netz" in ln for ln in d["log"]))
 
     def test_wrong_code_and_lockout(self):
         self.pi.pair_start("PC")

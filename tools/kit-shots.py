@@ -15,7 +15,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "kitshots")
-PAGES = ["print", "move", "heat", "jobs", "cal", "params", "sys", "devices", "laser", "connect"]
+PAGES = ["print", "move", "heat", "jobs", "cal", "params", "sys", "devices", "laser", "diag"]
 
 
 def api(path, body=None):

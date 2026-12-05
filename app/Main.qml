@@ -199,6 +199,15 @@ Window {
     property real pairDoneTs: -1
     property var rejSeen: ({})
     function loadClients() { Api.get("/api/pair/clients", function (j) { if (j && j.clients) win.pairClients = j.clients }) }
+    property var diag: ({})
+    function loadDiag() { Api.get("/api/diag", function (j) { if (j && j.time) win.diag = j }) }
+    // eine Zeile je Befehl: Uhrzeit, Befehl, Dauer, Ergebnis
+    function diagCmd(e) {
+        var t = Qt.formatDateTime(new Date(e.queued * 1000), "HH:mm:ss")
+        var r = e.result ? (e.result.ok ? "ok" : (e.result.error || "Fehler")) : (e.start ? "läuft …" : "wartet …")
+        var dur = e.end ? " · " + Math.round((e.end - e.queued) * 10) / 10 + " s" : ""
+        return t + "  " + JSON.stringify(e.cmd) + dur + "  → " + r + (e.timeout ? " (Absender hat aufgegeben)" : "")
+    }
     function loadComp() { Api.get("/api/compensation", function (j) { if (j && j.enabled !== undefined) win.comp = j }) }
     function dateDe(ts) { return ts ? Qt.formatDateTime(new Date(ts * 1000), "dd.MM.yyyy") : "—" }
     function ago(ts) {
@@ -374,7 +383,7 @@ Window {
         property string label
         property string icon
         property bool hot: false
-        readonly property bool active: key === "sys" ? ["sys", "cal", "params", "devices", "laser", "connect"].indexOf(win.page) >= 0 : win.page === key
+        readonly property bool active: key === "sys" ? ["sys", "cal", "params", "devices", "laser", "diag"].indexOf(win.page) >= 0 : win.page === key
         width: 62; height: 56; radius: 10
         color: nb.active ? win.cPanel2 : "transparent"
         Behavior on color { ColorAnimation { duration: 150 } }
@@ -502,7 +511,7 @@ Window {
                 id: head
                 width: parent.width; height: 46; radius: 12; color: win.cPanel
                 readonly property var zs: win.zustand()
-                readonly property bool sub: ["cal", "params", "devices", "laser", "connect"].indexOf(win.page) >= 0
+                readonly property bool sub: ["cal", "params", "devices", "laser", "diag"].indexOf(win.page) >= 0
                 // Unterseiten von System: Zurück und Titel, der Zustand rückt nach rechts
                 Rectangle {
                     id: backBtn
@@ -515,7 +524,7 @@ Window {
                 Text {
                     visible: head.sub
                     x: 52; anchors.verticalCenter: parent.verticalCenter
-                    text: ({ cal: "Kalibrieren", params: "Parameter", devices: "Gekoppelte Geräte", laser: "Laserkorrektur", connect: "Prusa Connect" })[win.page] || ""
+                    text: ({ cal: "Kalibrieren", params: "Parameter", devices: "Gekoppelte Geräte", laser: "Laserkorrektur", diag: "Diagnose" })[win.page] || ""
                     color: win.cInk; font.family: win.fontName; font.pixelSize: 20; font.weight: Font.DemiBold; font.letterSpacing: -0.4
                 }
                 Row {
@@ -679,62 +688,42 @@ Window {
                 }
             }
 
-            // ======= Prusa Connect: Kit meldet sich beim eigenen Connect-Server an (nur Beobachten und Stoppen)
+            // ======= Diagnose: was kitd tut, welche Befehle ankamen und was der Kit antwortete (ohne SSH)
             Item {
-                id: connectPage
-                opacity: win.page === "connect" ? 1 : 0; visible: opacity > 0
+                id: diagPage
+                opacity: win.page === "diag" ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
                 y: 54; width: parent.width; height: parent.height - 54
-                readonly property var c: win.st.connect || ({ state: "off", configured: false })
-                property string msg: ""
+                readonly property var d: win.diag
+                Timer { interval: 2000; repeat: true; running: diagPage.visible; onTriggered: win.loadDiag() }
                 Panel {
-                    width: parent.width; height: parent.height - 62
-                    Column {
-                        anchors.fill: parent; anchors.margins: 16; spacing: 10
-                        Text {
-                            text: !connectPage.c.configured ? "Nicht eingerichtet"
-                                  : connectPage.c.state === "connected" ? "Verbunden mit " + connectPage.c.server
-                                  : connectPage.c.state === "code" ? "Warte auf Freigabe in Connect"
-                                  : connectPage.c.state === "error" ? "Keine Verbindung" : "Verbinde mit " + connectPage.c.server + " …"
-                            color: connectPage.c.state === "connected" ? win.cOk : connectPage.c.state === "error" ? win.cRed : win.cInk
-                            font.family: win.fontName; font.pixelSize: 22; font.weight: Font.DemiBold
+                    width: parent.width; height: parent.height
+                    Flickable {
+                        anchors.fill: parent; anchors.margins: 14; contentHeight: diagCol.height; clip: true
+                        Column {
+                            id: diagCol; width: parent.width; spacing: 6
+                            Lbl {
+                                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 14
+                                color: diagPage.d.worker_alive === false || diagPage.d.usb_free === false ? win.cRed : win.cInk
+                                text: !diagPage.d.time ? "Lade …"
+                                      : "Steuerung " + (diagPage.d.worker_alive ? "läuft" : "STEHT") + " · Zustand vor " + diagPage.d.state_age_s + " s"
+                                        + " · USB " + (diagPage.d.usb_free ? "frei" : "BLOCKIERT") + " · Warteschlange " + diagPage.d.queue
+                                        + " · Bedienung vom PC " + (diagPage.d.remote_control ? "an" : "aus")
+                                        + "\nKit " + (diagPage.d.kit.connected ? "verbunden" : "nicht verbunden") + " · Zustand " + diagPage.d.kit.state + " " + (diagPage.d.kit.state_name || "")
+                                        + (diagPage.d.kit.message ? " · " + diagPage.d.kit.message : "")
+                            }
+                            Lbl { text: "Letzte Befehle"; font.pixelSize: 13; color: win.cMut }
+                            Repeater {
+                                model: (diagPage.d.commands || []).slice(-12).reverse()
+                                Lbl { width: diagCol.width; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; font.pixelSize: 12
+                                      color: modelData.result && !modelData.result.ok ? win.cWarn : win.cInk; text: win.diagCmd(modelData) }
+                            }
+                            Lbl { text: "Protokoll von kitd"; font.pixelSize: 13; color: win.cMut }
+                            Repeater {
+                                model: (diagPage.d.log || []).slice(-40).reverse()
+                                Lbl { width: diagCol.width; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; font.pixelSize: 12; text: modelData }
+                            }
                         }
-                        // Code wie am Prusa-Drucker: in Connect unter „Drucker hinzufügen“ bestätigen
-                        Text {
-                            visible: connectPage.c.state === "code"
-                            text: connectPage.c.code || ""
-                            color: win.cInk; font.family: win.fontName; font.pixelSize: 44; font.weight: Font.Light; font.letterSpacing: 4
-                        }
-                        Lbl {
-                            width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: 14
-                            text: !connectPage.c.configured
-                                  ? "Am PC in Kit Control unter Einstellungen → Prusa Connect die Dateien prusa_printer_settings.ini und connect.der an den Kit schicken (Connect bietet sie unter „Drucker hinzufügen“ an). Oder beide auf einen USB-Stick legen und „Vom USB-Stick laden“ tippen."
-                                  : connectPage.c.state === "code" ? "In Connect den Kit unter „Drucker hinzufügen“ mit diesem Code bestätigen."
-                                  : connectPage.c.state === "error" ? (connectPage.c.error || "")
-                                  : connectPage.c.state === "connected" ? "Connect zeigt Zustand, Temperaturen und Fortschritt. Aus Connect lässt sich ein Druck nur stoppen, nicht starten."
-                                  : ""
-                        }
-                        Lbl { visible: connectPage.msg !== ""; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                              font.pixelSize: 14; color: win.cWarn; text: connectPage.msg }
-                    }
-                }
-                Row {
-                    anchors.bottom: parent.bottom; spacing: 8; width: parent.width
-                    KButton {
-                        width: (parent.width - 16) / 3; height: 52; text: "Vom USB-Stick laden"
-                        onClicked: { connectPage.msg = "Lese USB-Stick …"
-                            Api.cmd({ cmd: "connect_usb" }, function (r) {
-                                connectPage.msg = r && r.ok ? "Übernommen: " + r.host + ":" + r.port : (r && r.error) || "Fehlgeschlagen" }) }
-                    }
-                    KButton {
-                        width: (parent.width - 16) / 3; height: 52; ok: connectPage.c.configured === true; text: "Neu anmelden"
-                        onClicked: win.ask("Neu anmelden?", "Der Kit vergisst seinen Connect-Schlüssel und meldet sich mit einem neuen Code an.",
-                                           function () { win.send({ cmd: "connect_reregister" }) })
-                    }
-                    KButton {
-                        width: (parent.width - 16) / 3; height: 52; kind: "red"; ok: connectPage.c.configured === true; text: "Entfernen …"
-                        onClicked: win.ask("Prusa Connect entfernen?", "Einstellungen, Zertifikat und Schlüssel werden vom Kit gelöscht.",
-                                           function () { win.send({ cmd: "connect_remove" }, function () { connectPage.msg = "" }) })
                     }
                 }
             }
@@ -1605,9 +1594,8 @@ Window {
                     KButton { width: (msgPanel.width - 8) / 2; height: 44; size: 13
                         text: "Laserkorrektur" + (win.st.compensation_active ? " · aktiv" : "")
                         onClicked: { win.loadComp(); win.page = "laser" } }
-                    KButton { width: (msgPanel.width - 8) / 2; height: 44; size: 13
-                        text: "Prusa Connect" + (win.st.connect && win.st.connect.state === "connected" ? " · an" : "")
-                        onClicked: win.page = "connect" }
+                    KButton { width: (msgPanel.width - 8) / 2; height: 44; size: 13; text: "Diagnose"
+                        onClicked: { win.loadDiag(); win.page = "diag" } }
                 }
                 Panel {
                     id: infoPanel

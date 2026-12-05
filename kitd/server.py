@@ -50,14 +50,12 @@ PRINTLOG = PrintLog(STATE_DIR)
 from kitd.pairing import Pairing, PairError  # noqa: E402
 PAIR = Pairing(STATE_DIR)
 REJECTED: dict = {}          # letzter abgewiesener Zugriff ohne Kopplung (Hinweis am Display)
-CONNECT = None               # Prusa Connect (kitd/connect.py), in main() gestartet
 
 LOCAL_ONLY = {"pc_link", "update_check", "update_start", "wifi_connect", "wifi_disconnect", "demo",
               "remote_control", "job_autostart", "lamp_legacy", "pair_cancel", "pair_remove",
-              "compensation_reset", "compensation_enable", "connect_usb", "connect_remove", "connect_reregister"}
+              "compensation_reset", "compensation_enable"}
 # Was der PC auch während eines Drucks darf: nur anhalten
 STOP_CMDS = {"abort_print", "stop_sintering", "job_cancel"}
-from kitd.pairing import LIMITED as LIMITED_KINDS  # noqa: E402
 
 
 def _cfg_file() -> str:
@@ -91,6 +89,18 @@ MAX_UPLOAD = int(os.environ.get("KIT_MAX_UPLOAD_MB", "1024")) * 1024 * 1024
 IGNORED_WARNINGS = {int(x) for x in os.environ.get("KIT_IGNORE_WARNINGS", "81").replace(" ", "").split(",") if x}
 
 
+class _Noted:
+    """Antwort-Warteschlange, die das Ergebnis auch für die Diagnose festhält."""
+
+    def __init__(self, q, entry):
+        self.q, self.entry = q, entry
+
+    def put(self, r):
+        if self.entry.get("result") is None:
+            self.entry.update(end=time.time(), result=r)
+        self.q.put(r)
+
+
 class KitWorker(threading.Thread):
     """Owns the USB connection. Polls once per second, runs queued commands in between."""
 
@@ -98,7 +108,7 @@ class KitWorker(threading.Thread):
         super().__init__(daemon=True)
         self.lock = threading.Lock()
         self.pending = None           # Job, der auf die Übernahme durch den Kit wartet (Vorheizen läuft)
-        self.cmds: "queue.Queue[tuple[dict, queue.Queue]]" = queue.Queue()
+        self.cmds: "queue.Queue[tuple[dict, queue.Queue, dict]]" = queue.Queue()
         self.state = {"connected": False, "message": "Suche Kit …"}
         self.kit: Kit | None = None
         # Alle USB-Zugriffe laufen unter dieser Sperre (eigene Abfragen und Central über WLAN).
@@ -334,24 +344,30 @@ class KitWorker(threading.Thread):
 
     # -- commands --------------------------------------------------------------
     def submit(self, cmd: dict, timeout=8.0) -> dict:
+        from kitd import diag
         reply: queue.Queue = queue.Queue()
-        self.cmds.put((cmd, reply))
+        entry = diag.cmd_queued(cmd)
+        self.cmds.put((cmd, reply, entry))
         try:
             return reply.get(timeout=timeout)
         except queue.Empty:
+            entry["timeout"] = True
             return {"ok": False, "error": "Zeitüberschreitung"}
 
     def _drain_cmds(self, why: str):
         while not self.cmds.empty():
-            _, reply = self.cmds.get_nowait()
+            _, reply, entry = self.cmds.get_nowait()
+            entry.update(end=time.time(), result={"ok": False, "error": why})
             reply.put({"ok": False, "error": why})
 
     def _run_cmds(self, deadline: float):
         while time.time() < deadline:
             try:
-                cmd, reply = self.cmds.get(timeout=max(0.0, deadline - time.time()))
+                cmd, reply, entry = self.cmds.get(timeout=max(0.0, deadline - time.time()))
             except queue.Empty:
                 return
+            entry["start"] = time.time()
+            reply = _Noted(reply, entry)
             # nach einem Befehl Zustand (und bei Sollwerten die Live-Parameter) gleich neu holen
             self.refresh_soon("state", *(("live",) if cmd.get("cmd") in ("targets", "target", "laser_speed") else ()))
             try:
@@ -773,54 +789,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    # -- Prusa Connect --------------------------------------------------------
-    def _post_connect(self, body):
-        """Einstellungen vom PC: {"ini": Text, "der": Base64 oder leer} – wie der USB-Stick beim Prusa-Drucker."""
-        import base64
-        from kitd.connect import ConfigError
-        try:
-            req = json.loads(body or b"{}")
-            if req.get("module_key"):              # Schlüssel für das Prusa-Connect-Modul (ersetzt den alten)
-                return self._json({"ok": True, "device_id": PAIR.device_id,
-                                   **PAIR.add_key("Prusa Connect", "connect", self.client_address[0])})
-            if not CONNECT:
-                return self._json({"ok": False, "error": "Prusa Connect ist ausgeschaltet"})
-            der = base64.b64decode(req["der"]) if req.get("der") else None
-            return self._json({"ok": True, **CONNECT.install(str(req["ini"]), der)})
-        except (ValueError, KeyError, TypeError, ConfigError) as e:
-            return self._json({"ok": False, "error": str(e) or "ungültige Anfrage"})
-
-    def _connect_cmd(self, name):
-        from kitd.connect import ConfigError, DER, INI
-        if not CONNECT:
-            return {"ok": False, "error": "Prusa Connect ist ausgeschaltet"}
-        if name == "connect_remove":
-            CONNECT.remove()
-            return {"ok": True}
-        if name == "connect_reregister":
-            CONNECT.forget_token()
-            return {"ok": True}
-        if DEMO:
-            return {"ok": False, "error": "Im Demo-Modus gibt es keinen USB-Stick"}
-        import subprocess
-        r = subprocess.run(["sudo", "-n", "/opt/kit-controller/system/kit-usb.sh"], capture_output=True, text=True,
-                           timeout=60)
-        if r.returncode != 0:
-            return {"ok": False, "error": (r.stderr or "USB-Stick nicht lesbar").strip().splitlines()[-1]}
-        d = os.path.join(STATE_DIR, "connect-usb")
-        try:
-            with open(os.path.join(d, INI), encoding="utf-8", errors="replace") as f:
-                ini = f.read()
-            der = None
-            if os.path.exists(os.path.join(d, DER)):
-                with open(os.path.join(d, DER), "rb") as f:
-                    der = f.read()
-            return {"ok": True, **CONNECT.install(ini, der)}
-        except OSError:
-            return {"ok": False, "error": f"Auf dem Stick fehlt {INI}"}
-        except ConfigError as e:
-            return {"ok": False, "error": str(e)}
-
     # -- Kopplung -------------------------------------------------------------
     def _local(self) -> bool:
         # KIT_LOOPBACK_TRUSTED=0 nur für Tests: dann gilt auch der Pi selbst als Gerät im Netz
@@ -837,20 +805,7 @@ class Handler(BaseHTTPRequestHandler):
                 return None
         except ImportError:
             pass
-        cid = PAIR.verify(self.command, self.path, self.headers, body, peer)
-        if cid and PAIR.kind(cid) in LIMITED_KINDS and not self._limited_ok(body):
-            return None
-        return cid
-
-    def _limited_ok(self, body) -> bool:
-        """Prusa-Connect-Modul: nur Zustand lesen und anhalten."""
-        path0 = self.path.split("?")[0]
-        if self.command == "GET":
-            return path0 == "/api/state"
-        try:
-            return path0 == "/api/cmd" and json.loads(body or b"{}").get("cmd") in STOP_CMDS
-        except (ValueError, AttributeError):
-            return False
+        return PAIR.verify(self.command, self.path, self.headers, body, peer)
 
     def _deny(self):
         REJECTED.update(peer=self.client_address[0], ts=time.time(), what="pc")
@@ -898,8 +853,8 @@ class Handler(BaseHTTPRequestHandler):
         if path0 == "/api/compensation":
             from kitd import compensation
             return self._json(compensation.load())
-        if path0 == "/api/connect":
-            return self._json(CONNECT.info() if CONNECT else {"state": "off", "configured": False})
+        if path0 == "/api/diag":
+            return self._json(_diag())
         if self.path.startswith("/api/trace"):
             # USB-Mitschnitt als Text: /api/trace?min=10 (letzte 10 Minuten), &only=central|kitd
             from urllib.parse import parse_qs, urlparse
@@ -964,8 +919,6 @@ class Handler(BaseHTTPRequestHandler):
                        and now - PAIR.last_start.get(r.get("peer", ""), 0) > 90]
                 st["rejected"] = max(rej, key=lambda r: r["ts"]) if rej else None
             st["compensation_active"] = _comp_active()
-            if CONNECT and self._local():
-                st["connect"] = CONNECT.info()
             try:
                 from kitd.bridge import STATE as BR
                 st["central"] = BR["central"]; st["central_peer"] = BR["peer"]
@@ -1129,8 +1082,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._upload_job(body)
         if path0 == "/api/compensation":
             return self._post_compensation(body)
-        if path0 == "/api/connect":
-            return self._post_connect(body)
         if path0 != "/api/cmd":
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
         local = self._local()
@@ -1141,8 +1092,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             return self._json({"ok": False, "error": "ungültige Anfrage"}, HTTPStatus.BAD_REQUEST)
         if not local:
+            print(f"Befehl vom Netz ({self.client_address[0]}): {cmd.get('cmd')}", flush=True)
             why = self._remote_denied(cmd)
             if why:
+                print(f"Befehl {cmd.get('cmd')} abgelehnt: {why}", flush=True)
                 return self._json({"ok": False, "error": why}, HTTPStatus.FORBIDDEN)
         if cmd.get("cmd") == "pair_cancel":
             return self._json({"ok": PAIR.cancel()})
@@ -1161,8 +1114,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             except (ValueError, OSError) as e:
                 return self._json({"ok": False, "error": str(e)})
-        if cmd.get("cmd") in ("connect_usb", "connect_remove", "connect_reregister"):
-            return self._json(self._connect_cmd(cmd["cmd"]))
         if cmd.get("cmd") == "remote_control":
             try:
                 set_remote(bool(cmd.get("on")))
@@ -1231,14 +1182,28 @@ class Handler(BaseHTTPRequestHandler):
         self._json(WORKER.submit(cmd))
 
 
+def _diag() -> dict:
+    """Alles, was man ohne SSH zur Fehlersuche braucht (Kit-Display und Kit Control zeigen es an)."""
+    from kitd import diag
+    usb_free = WORKER.usb.acquire(timeout=2)
+    if usb_free:
+        WORKER.usb.release()
+    st = WORKER.snapshot()
+    return {"time": time.time(), "version": Handler.server_version, "device_id": PAIR.device_id,
+            "worker_alive": WORKER.is_alive(), "state_age_s": round(time.time() - st.get("ts", 0), 1),
+            "usb_free": usb_free, "queue": WORKER.cmds.qsize(), "pending": bool(getattr(WORKER, "pending", None)),
+            "demo": WORKER.demo, "remote_control": remote_enabled(),
+            "kit": {k: st.get(k) for k in ("connected", "state", "state_name", "printing", "transfer", "message",
+                                           "errors", "warnings", "surface", "chamber")},
+            "threads": sorted(t.name for t in threading.enumerate()),
+            **diag.snapshot()}
+
+
 def main():
-    global CONNECT
+    from kitd import diag
+    diag.capture()
     WORKER.load_current_job()
     WORKER.start()
-    if os.environ.get("KIT_CONNECT", "1") == "1":
-        from kitd.connect import Connect
-        CONNECT = Connect(WORKER, STATE_DIR, "KIT-" + PAIR.device_id, Handler.server_version.split("/")[-1])
-        CONNECT.start()
     if os.environ.get("KIT_BRIDGE", "1") == "1":
         from kitd.bridge import start_bridge
         start_bridge(WORKER, PAIR, pair_busy)
