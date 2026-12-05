@@ -3,7 +3,7 @@ name: Oberfläche prüfen
 on:
   push:
     branches: [main]
-    paths: ["app/**", "branding/**", "kitd/**", "tools/qml-check.sh", "tools/kit-shots.py", ".github/workflows/qml.yml"]
+    paths: ["app/**", "branding/**", "kitd/**", "tools/qml-check.sh", "tools/kit-shots.py", "tools/pc-control-test.py", "desktop/kitcontrol/**", "desktop/kitslice/net.py", ".github/workflows/qml.yml"]
   workflow_dispatch:
   workflow_call:
 
